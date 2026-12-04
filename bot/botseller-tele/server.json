@@ -1,0 +1,10 @@
+{
+  "servers": {
+    "server1": {
+      "name": "ID NEVACLOUD",
+      "api_url": "http://cloud.peyx.site:8585",
+      "auth_key": "PX-LxwmRU46fI",
+      "type": "xray"
+    }
+  }
+}

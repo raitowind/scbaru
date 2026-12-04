@@ -1,0 +1,127 @@
+#!/bin/bash
+
+# Color Definitions (TAMBAHAN UNTUK KONSISTENSI)
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+WHITE='\033[1;37m'
+BG_BLUE='\033[44;1m'
+BG_GREEN='\033[42;1m'
+BG_RED='\033[41;1m'
+NC='\033[0m'
+BOLD='\033[1m'
+
+# Animation Characters
+SPINNER=("⣷" "⣯" "⣟" "⡿" "⢿" "⣻" "⣽" "⣾")
+
+# Loading animation
+show_loading() {
+    local text=$1
+    echo -ne "${CYAN}${text} ${NC}"
+    for i in {1..3}; do
+        for char in "${SPINNER[@]}"; do
+            echo -ne "\r${CYAN}${text} $char ${NC}"
+            sleep 0.1
+        done
+    done
+    echo -ne "\r${GREEN}${text} ✓ ${NC}"
+    echo
+}
+
+# Function to display header
+display_header() {
+    clear
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${YELLOW}        ╔═══════════════════════════╗${BLUE}            │${NC}"
+    echo -e "${BLUE}│${YELLOW}        ║       🔒 LOCK ACCOUNT      ║${BLUE}           │${NC}"
+    echo -e "${BLUE}│${YELLOW}        ╚═══════════════════════════╝${BLUE}            │${NC}"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+}
+
+# ==========================================
+# FUNGSI ASLI TIDAK DIUBAH
+red='\e[1;31m'
+green='\e[1;32m'
+NC='\e[0m'
+green() { echo -e "\\033[32;1m${*}\\033[0m"; }
+red() { echo -e "\\033[31;1m${*}\\033[0m"; }
+echo -e "\e[32mloading...\e[0m"
+clear
+echo " "
+clear
+
+nama=$(cat /etc/xray/username)
+yellow="\033[0;33m"
+ungu="\033[0;35m"
+Red="\033[91;1m"
+Xark="\033[0m"
+BlueCyan="\033[5;36m"
+WhiteBe="\033[5;37m"
+GreenBe="\033[5;32m"
+YellowBe="\033[5;33m"
+BlueBe="\033[5;34m"
+
+# Main Display
+display_header
+
+# TAMPILAN DAFTAR USER DENGAN FORMAT BARU
+echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+echo -e "${BLUE}│${WHITE}              📊 UNLOCKED ACCOUNTS${BLUE}               │${NC}"
+echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+echo -e "${BLUE}│${WHITE}  USERNAME         EXP DATE         STATUS${BLUE}       │${NC}"
+echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+
+# FUNGSI ASLI TIDAK DIUBAH
+while read expired
+do
+AKUN="$(echo $expired | cut -d: -f1)"
+ID="$(echo $expired | grep -v nobody | cut -d: -f3)"
+exp="$(chage -l $AKUN | grep "Account expires" | awk -F": " '{print $2}')"
+status="$(passwd -S $AKUN | awk '{print $2}' )"
+if [[ $ID -ge 1000 ]]; then
+if [[ "$status" = "P" ]]; then
+ printf "${BLUE}│${WHITE}  %-15s %-15s ${GREEN}%-10s${WHITE}     ${BLUE}│${NC}\n" "$AKUN" "$exp" "UNLOCKED"
+fi
+fi
+done < /etc/passwd
+
+JUMLAH="$(awk -F: '$3 >= 1000 && $1 != "nobody" {print $1}' /etc/passwd | wc -l)"
+echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+printf "${BLUE}│${WHITE} %-16s: ${GREEN}%-26s${BLUE}    │${NC}\n" "Total Accounts" "$JUMLAH users"
+echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+echo
+
+# FUNGSI INPUT ASLI TIDAK DIUBAH
+read -p "Input Username you want to lock: " username
+
+show_loading "Locking account $username"
+
+# FUNGSI PROSES LOCK ASLI TIDAK DIUBAH
+egrep "^$username" /etc/passwd >/dev/null
+if [ $? -eq 0 ]; then
+    # proses mengganti passwordnya
+    passwd -l $username
+    clear 
+    
+    # TAMPILAN HASIL DENGAN FORMAT BARU
+    display_header
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${WHITE}              ✅ ACCOUNT LOCKED${BLUE}                  │${NC}"
+    echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+    printf "${BLUE}│${WHITE} %-12s: ${CYAN}%-30s${BLUE}    │${NC}\n" "Username" "$username"
+    printf "${BLUE}│${WHITE} %-12s: ${RED}%-30s${BLUE}    │${NC}\n" "Status" "LOCKED"
+    echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+    echo -e "${BLUE}│${WHITE}    Account has been successfully locked${BLUE}         │${NC}"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+    echo -e "${CYAN}Press Enter to continue...${NC}"
+    read -n 1 -s
+else
+    echo -e "${RED}Username not found on your server.${NC}"
+    sleep 2
+    exit 1
+fi

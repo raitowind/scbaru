@@ -1,0 +1,214 @@
+#!/bin/bash
+
+# Color Definitions (TAMBAHAN UNTUK KONSISTENSI)
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+WHITE='\033[1;37m'
+BG_BLUE='\033[44;1m'
+BG_GREEN='\033[42;1m'
+BG_RED='\033[41;1m'
+NC='\033[0m'
+BOLD='\033[1m'
+
+# Animation Characters
+SPINNER=("⣷" "⣯" "⣟" "⡿" "⢿" "⣻" "⣽" "⣾")
+
+# Loading animation
+show_loading() {
+    local text=$1
+    echo -ne "${CYAN}${text} ${NC}"
+    for i in {1..3}; do
+        for char in "${SPINNER[@]}"; do
+            echo -ne "\r${CYAN}${text} $char ${NC}"
+            sleep 0.1
+        done
+    done
+    echo -ne "\r${GREEN}${text} ✓ ${NC}"
+    echo
+}
+
+# Function to display header
+display_header() {
+    clear
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${YELLOW}        ╔═══════════════════════════╗${BLUE}            │${NC}"
+    echo -e "${BLUE}│${YELLOW}        ║   🔒 LOCK TROJAN ACCOUNT   ║${BLUE}           │${NC}"
+    echo -e "${BLUE}│${YELLOW}        ╚═══════════════════════════╝${BLUE}            │${NC}"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+}
+
+# ==========================================
+# FUNGSI ASLI TIDAK DIUBAH
+dateFromServer=$(curl -v --insecure --silent https://google.com/ 2>&1 | grep Date | sed -e 's/< Date: //')
+biji=`date +"%Y-%m-%d" -d "$dateFromServer"`
+RED='\033[0;31m'
+NC='\033[0m'
+GREEN='\033[0;32m'
+ORANGE='\033[0;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+LIGHT='\033[0;37m'
+red='\e[1;31m'
+green='\e[0;32m'
+NC='\e[0m'
+green() { echo -e "\\033[32;1m${*}\\033[0m"; }
+red() { echo -e "\\033[31;1m${*}\\033[0m"; }
+clear
+
+yellow="\033[0;33m"
+ungu="\033[0;35m"
+Red="\033[91;1m"
+Cyan="\033[96;1m"
+Xark="\033[0m"
+BlueCyan="\033[5;36m"
+WhiteBe="\033[5;37m"
+GreenBe="\033[5;32m"
+YellowBe="\033[5;33m"
+BlueBe="\033[5;34m"
+nama=$(cat /etc/xray/username)
+
+# FUNGSI ASLI TIDAK DIUBAH
+function send_log(){
+CHATID=$(grep -E "^#bot# " "/etc/bot/.bot.db" | cut -d ' ' -f 3)
+KEY=$(grep -E "^#bot# " "/etc/bot/.bot.db" | cut -d ' ' -f 2)
+TIME="10"
+URL="https://api.telegram.org/bot$KEY/sendMessage"
+TEXT="
+<code>────────────────────
+<b>⚠️ NOTIFICATIONS LOCK TROJAN ⚠️</b>
+────────────────────
+Username  : $user
+Expaired  : ${exp}
+Status    : LOCKED
+────────────────────</code>
+"
+curl -s --max-time $TIME -d "chat_id=$CHATID&disable_web_page_preview=1&text=$TEXT&parse_mode=html" $URL >/dev/null
+}
+
+function cek_lock() {
+cekcek=$(cat /etc/xray/.lock.db)
+if [[ $cekcek == "" ]]; then
+cat >/etc/xray/.lock.db <<EOF
+#vmess
+#vless
+#trojan
+EOF
+else
+echo -ne
+fi
+}
+
+cek_lock
+
+# Main Display
+display_header
+
+# TAMPILAN DAFTAR ACCOUNT DENGAN FORMAT BARU DAN STATUS
+NUMBER_OF_CLIENTS=$(grep -c -E "^### " "/etc/xray/config.json")
+if [[ ${NUMBER_OF_CLIENTS} == '0' ]]; then
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${WHITE}              ⚠️ NO ACCOUNTS FOUND${BLUE}              │${NC}"
+    echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+    echo -e "${BLUE}│${WHITE}        No Trojan accounts available to lock${BLUE}   │${NC}"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+    echo -e "${CYAN}Press Enter to continue...${NC}"
+    read -n 1 -s
+    exit 1
+fi
+
+echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+echo -e "${BLUE}│${WHITE}              📊 TROJAN ACCOUNTS${BLUE}                 │${NC}"
+echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+echo -e "${BLUE}│${WHITE}  USERNAME         EXP DATE         STATUS${BLUE}       │${NC}"
+echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+
+# FUNGSI ASLI TIDAK DIUBAH - DITAMBAH STATUS LOCK/UNLOCK
+grep -E "^#! " "/etc/xray/config.json" | cut -d ' ' -f 2-3 | while read line; do
+    username=$(echo "$line" | awk '{print $1}')
+    exp_date=$(echo "$line" | awk '{print $2}')
+    
+    # Cek apakah akun terkunci di database lock
+    if grep -q "^#! $username" "/etc/xray/.lock.db" 2>/dev/null; then
+        status="${RED}LOCKED${NC}"
+    else
+        status="${GREEN}UNLOCKED${NC}"
+    fi
+    
+    # Gunakan printf dengan format yang benar untuk warna
+    printf "${BLUE}│${WHITE}  %-15s %-15s " "$username" "$exp_date"
+    echo -e "${status}${BLUE}       │${NC}"
+done
+
+echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+printf "${BLUE}│${WHITE} %-16s: ${GREEN}%-26s${BLUE}    │${NC}\n" "Total Accounts" "$NUMBER_OF_CLIENTS users"
+echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+echo
+
+# FUNGSI INPUT ASLI TIDAK DIUBAH
+read -rp " Input Username    : " user
+
+if [ -z $user ]; then
+    exit 1
+else
+    show_loading "Locking Trojan account $user"
+    
+    # FUNGSI PROSES LOCK ASLI TIDAK DIUBAH
+    uuid=$(grep -E "^},{" "/etc/xray/config.json" |  grep -wE '"'"${user}"'"' | cut -d " " -f 2 | cut -d '"' -f 2 | uniq )
+    if [ -z $uuid ]; then
+        display_header
+        echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+        echo -e "${BLUE}│${WHITE}             ⚠️ ACCOUNT NOT FOUND${BLUE}                 │${NC}"
+        echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+        printf "${BLUE}│${WHITE} %-12s: ${CYAN}%-30s${BLUE}    │${NC}\n" "Username" "$user"
+        printf "${BLUE}│${WHITE} %-12s: ${RED}%-30s${BLUE}    │${NC}\n" "Status" "Account not found"
+        echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+        echo
+        echo -e "${CYAN}Press Enter to continue...${NC}"
+        read -n 1 -s
+    else
+        # Cek apakah akun sudah terkunci
+        if grep -q "^#! $user" "/etc/xray/.lock.db" 2>/dev/null; then
+            display_header
+            echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+            echo -e "${BLUE}│${WHITE}            ⚠️ ACCOUNT ALREADY LOCKED${BLUE}         │${NC}"
+            echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+            printf "${BLUE}│${WHITE} %-12s: ${CYAN}%-30s${BLUE}    │${NC}\n" "Username" "$user"
+            printf "${BLUE}│${WHITE} %-12s: ${RED}%-30s${BLUE}    │${NC}\n" "Status" "Already LOCKED"
+            echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+            echo
+            echo -e "${CYAN}Press Enter to continue...${NC}"
+            read -n 1 -s
+        else
+            exp=$(grep -wE "^#! $user" "/etc/xray/config.json" | cut -d ' ' -f 3 | sort | uniq)
+            sed -i '/#trojan$/a\#! '"$user $exp $uuid"'' /etc/xray/.lock.db
+            sed -i "/^#! $user $exp/,/^},{/d" /etc/xray/config.json
+            systemctl restart xray > /dev/null 2>&1
+            
+            # TAMPILAN HASIL DENGAN FORMAT BARU
+            display_header
+            echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+            echo -e "${BLUE}│${WHITE}              ✅ ACCOUNT LOCKED${BLUE}                  │${NC}"
+            echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+            printf "${BLUE}│${WHITE} %-12s: ${CYAN}%-30s${BLUE}    │${NC}\n" "Username" "$user"
+            printf "${BLUE}│${WHITE} %-12s: ${CYAN}%-30s${BLUE}    │${NC}\n" "Expired" "$exp"
+            printf "${BLUE}│${WHITE} %-12s: ${RED}%-30s${BLUE}    │${NC}\n" "Status" "LOCKED"
+            echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+            echo -e "${BLUE}│${WHITE}    Trojan account has been successfully locked${BLUE}  │${NC}"
+            echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+            echo
+            
+            # FUNGSI KIRIM LOG TIDAK DIUBAH
+            send_log
+            
+            echo -e "${CYAN}Press Enter to continue...${NC}"
+            read -n 1 -s
+        fi
+    fi  
+fi

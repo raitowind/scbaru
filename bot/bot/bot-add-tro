@@ -1,0 +1,474 @@
+#!/bin/bash
+
+# Color Definitions
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+WHITE='\033[1;37m'
+BG_BLUE='\033[44;1m'
+BG_GREEN='\033[42;1m'
+BG_RED='\033[41;1m'
+NC='\033[0m'
+BOLD='\033[1m'
+
+# Animation Characters
+SPINNER=("⣷" "⣯" "⣟" "⡿" "⢿" "⣻" "⣽" "⣾")
+
+# Function to display header
+display_header() {
+    clear
+    echo -e "${BLUE}┌─────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${YELLOW}    ╔═══════════════════════╗${BLUE}    │${NC}"
+    echo -e "${BLUE}│${YELLOW}    ║   🚀 CREATE TROJAN    ║${BLUE}    │${NC}"
+    echo -e "${BLUE}│${YELLOW}    ╚═══════════════════════╝${BLUE}    │${NC}"
+    echo -e "${BLUE}└─────────────────────────────────┘${NC}"
+    echo
+}
+
+# Loading animation
+show_loading() {
+    local text=$1
+    echo -ne "${CYAN}${text} ${NC}"
+    for i in {1..3}; do
+        for char in "${SPINNER[@]}"; do
+            echo -ne "\r${CYAN}${text} $char ${NC}"
+            sleep 0.1
+        done
+    done
+    echo -ne "\r${GREEN}${text} ✓ ${NC}"
+    echo
+}
+
+# Get system information
+ISP=$(curl -s ipinfo.io/org | cut -d " " -f 2-10 2>/dev/null || echo "Unknown ISP")
+CITY=$(curl -s ipinfo.io/city 2>/dev/null || echo "Unknown City")
+domain=$(cat /etc/xray/domain 2>/dev/null || echo "example.com")
+nama=$(cat /etc/xray/username 2>/dev/null || echo "SSH Manager")
+IP=$(curl -sS ipv4.icanhazip.com 2>/dev/null || echo "Unknown IP")
+
+# Bot configuration
+KEY=$(grep -E "^#bot# " "/etc/bot/.bot.db" 2>/dev/null | head -n1 | cut -d ' ' -f 2 || echo "")
+CHATIDS=$(grep -E "^#bot# " "/etc/bot/.bot.db" 2>/dev/null | cut -d ' ' -f 3 || echo "")
+TIME="10"
+URL="https://api.telegram.org/bot$KEY/sendMessage"
+
+# Transaction bot
+CHATID2=$(grep -E "^#bottrx# " "/etc/bottrx/.bottrx.db" 2>/dev/null | cut -d ' ' -f 3 || echo "")
+KEY2=$(grep -E "^#bottrx# " "/etc/bottrx/.bottrx.db" 2>/dev/null | cut -d ' ' -f 2 || echo "")
+URL2="https://api.telegram.org/bot$KEY2/sendMessage"
+
+# Function to install Trojan monitoring cron job
+install_trojan_monitoring_cron() {
+    # Create monitoring script
+    cat > /usr/local/bin/trojan_monitor.sh << 'EOF'
+#!/bin/bash
+
+# Configuration
+KEY=$(grep -E "^#bot# " "/etc/bot/.bot.db" 2>/dev/null | head -n1 | cut -d ' ' -f 2 || echo "")
+CHATIDS=$(grep -E "^#bot# " "/etc/bot/.bot.db" 2>/dev/null | cut -d ' ' -f 3 || echo "")
+TIME="10"
+URL="https://api.telegram.org/bot$KEY/sendMessage"
+
+# Function to get Trojan connections count
+get_trojan_connections() {
+    local username=$1
+    # Check active connections from Xray logs
+    local connections=$(tail -n 100 /var/log/xray/access.log 2>/dev/null | grep "accepted" | grep "trojan" | grep "$username" | awk '{print $3}' | sort | uniq | wc -l)
+    echo $connections
+}
+
+# Function to get connected IPs for Trojan
+get_trojan_connected_ips() {
+    local username=$1
+    tail -n 100 /var/log/xray/access.log 2>/dev/null | grep "accepted" | grep "trojan" | grep "$username" | awk '{print $3}' | sort | uniq | tr '\n' ', ' | sed 's/, $//'
+}
+
+# Monitor Trojan connections from logs
+tail -n 50 /var/log/xray/access.log 2>/dev/null | grep "accepted" | grep "trojan" | while read line; do
+    if [[ $line =~ accepted.*trojan.*email:\ ([^ ]+) ]]; then
+        username="${BASH_REMATCH[1]}"
+        client_ip=$(echo "$line" | awk '{print $3}')
+        
+        # Check if IP limit is set for this user
+        if [ -f "/etc/kyt/limit/trojan/ip/$username" ]; then
+            ip_limit=$(cat "/etc/kyt/limit/trojan/ip/$username" 2>/dev/null)
+            
+            if [ "$ip_limit" -gt 0 ]; then
+                sleep 2  # Wait a bit for connection to establish
+                
+                current_connections=$(get_trojan_connections "$username")
+                connected_ips=$(get_trojan_connected_ips "$username")
+                
+                if [ "$current_connections" -gt "$ip_limit" ]; then
+                    TEXT="
+<code>------------------------------</code>
+<b>⚠️ TROJAN IP LIMIT EXCEEDED</b>
+<code>------------------------------</code>
+<code>Username      : $username</code>
+<code>Current IPs   : $current_connections</code>
+<code>Allowed IPs   : $ip_limit</code>
+<code>Client IP     : $client_ip</code>
+<code>All IPs       : $connected_ips</code>
+<code>Time          : $(date)</code>
+<code>------------------------------</code>"
+                    
+                    for CHATID in $CHATIDS; do
+                        curl -s --max-time "$TIME" \
+                            -d "chat_id=$CHATID&disable_web_page_preview=1&text=$TEXT&parse_mode=html" \
+                            "$URL" >/dev/null
+                    done
+                    
+                    echo "$(date): Trojan IP Limit Exceeded - User: $username, IP: $client_ip, Current: $current_connections, Allowed: $ip_limit" >> /var/log/trojan_ip_limit.log
+                fi
+            fi
+        fi
+    fi
+done
+
+# Check expired Trojan accounts (run once per hour at minute 0)
+if [ "$(date +%M)" = "00" ]; then
+    today=$(date +"%Y-%m-%d")
+    
+    # Check Trojan database
+    if [ -f "/etc/trojan/.trojan.db" ]; then
+        while IFS= read -r line; do
+            if [[ "$line" =~ ^###[[:space:]]+([^[:space:]]+)[[:space:]]+([^[:space:]]+)[[:space:]]+([^[:space:]]+)[[:space:]]+([^[:space:]]+)[[:space:]]+([^[:space:]]+) ]]; then
+                username="${BASH_REMATCH[1]}"
+                expire_date="${BASH_REMATCH[2]}"
+                
+                if [ "$expire_date" = "$today" ]; then
+                    TEXT="
+<code>------------------------------</code>
+<b>🔔 TROJAN ACCOUNT EXPIRED</b>
+<code>------------------------------</code>
+<code>Username      : $username</code>
+<code>Status        : EXPIRED TODAY</code>
+<code>Expiry Date   : $expire_date</code>
+<code>Time          : $(date)</code>
+<code>------------------------------</code>"
+                    
+                    for CHATID in $CHATIDS; do
+                        curl -s --max-time "$TIME" \
+                            -d "chat_id=$CHATID&disable_web_page_preview=1&text=$TEXT&parse_mode=html" \
+                            "$URL" >/dev/null
+                    done
+                    
+                    echo "$(date): Trojan Account Expired - User: $username, Expiry: $expire_date" >> /var/log/trojan_expiry.log
+                fi
+            fi
+        done < /etc/trojan/.trojan.db
+    fi
+fi
+EOF
+
+    chmod +x /usr/local/bin/trojan_monitor.sh
+    
+    # Add to crontab - run every minute
+    (crontab -l 2>/dev/null | grep -v "/usr/local/bin/trojan_monitor.sh"; echo "* * * * * /usr/local/bin/trojan_monitor.sh") | crontab -
+    
+    # Ensure log files exist
+    touch /var/log/trojan_ip_limit.log
+    touch /var/log/trojan_expiry.log
+    chmod 644 /var/log/trojan_ip_limit.log
+    chmod 644 /var/log/trojan_expiry.log
+}
+
+# Function to create Trojan account
+Create_Trojan_Account() {
+    display_header
+    echo -e "\n${BG_GREEN}${WHITE} CREATE TROJAN ACCOUNT ${NC}"
+    echo -e "${BLUE}────────────────────────────${NC}"
+    echo
+    
+    # Install monitoring service
+    show_loading "Installing monitoring service"
+    install_trojan_monitoring_cron
+    
+    # Input details
+    echo -e "${CYAN}╭─ ACCOUNT DETAILS ${NC}"
+    echo -e "${CYAN}╰──────────────────${NC}"
+    echo -e "${WHITE}Enter account information${NC}"
+    
+    # Username input with validation
+    while true; do
+        echo -ne "${PURPLE}➤ Username: ${NC}"
+        read user
+        
+        if [[ -z "$user" ]]; then
+            echo -e "${RED}❌ Error: Username cannot be empty!${NC}"
+            continue
+        fi
+        
+        # Check if username exists
+        if grep -i -w -q "$user" /etc/xray/config.json; then
+            echo -e "${RED}❌ Error: Username already exists!${NC}"
+            continue
+        fi
+        
+        break
+    done
+    
+    # UUID input
+    echo -ne "${PURPLE}➤ Custom UUID (press enter for random): ${NC}"
+    read input_uuid
+    if [[ -z $input_uuid ]]; then
+        uuid=$(cat /proc/sys/kernel/random/uuid)
+    else
+        uuid=$input_uuid
+    fi
+    
+    echo -e "\n${YELLOW}Note: Enter 0 for unlimited${NC}"
+    echo -ne "${PURPLE}➤ Quota (GB): ${NC}"
+    read Quota
+    
+    echo -ne "${PURPLE}➤ Limit IP: ${NC}"
+    read iplimit
+    
+    echo -ne "${PURPLE}➤ Duration (days): ${NC}"
+    read masaaktif
+    
+    # Validasi input duration
+    if ! [[ "$masaaktif" =~ ^[0-9]+$ ]] || [ "$masaaktif" -lt 1 ]; then
+        echo -e "\n${RED}❌ Error: Please enter valid days!${NC}"
+        sleep 2
+        return 1
+    fi
+    
+    show_loading "Creating Trojan account"
+    
+    # Set default values if empty
+    if [[ -z "$Quota" ]]; then
+        Quota="0"
+    fi
+    if [[ -z "$iplimit" ]]; then
+        iplimit="0"
+    fi
+    
+    # Set dates
+    exp=$(date -d "$masaaktif days" +"%Y-%m-%d")
+    tgl=$(date -d "$masaaktif days" +"%d")
+    bln=$(date -d "$masaaktif days" +"%b")
+    thn=$(date -d "$masaaktif days" +"%Y")
+    expe="$tgl $bln, $thn"
+    tgl2=$(date +"%d")
+    bln2=$(date +"%b")
+    thn2=$(date +"%Y")
+    tnggl="$tgl2 $bln2, $thn2"
+    
+    # Add user to Xray config
+    sed -i '/#trojanws$/a\#! '"$user $exp"'\
+},{"password": "'""$uuid""'","email": "'""$user""'"' /etc/xray/config.json
+    sed -i '/#trojangrpc$/a\#! '"$user $exp"'\
+},{"password": "'""$uuid""'","email": "'""$user""'"' /etc/xray/config.json
+    
+    # Restart Xray service
+    systemctl restart xray
+    
+    # Create Trojan links
+    trojanlink1="trojan://${uuid}@${domain}:443?mode=gun&security=tls&type=grpc&serviceName=trojan-grpc&sni=${domain}#${user}"
+    trojanlink="trojan://${uuid}@${domain}:443?path=%2Ftrojan-ws&security=tls&host=${domain}&type=ws&sni=${domain}#${user}"
+    trojanlink2="trojan://${uuid}@${domain}:80?path=%2Ftrojan-ws&security=none&host=${domain}&type=ws#${user}"
+    
+    # Create account info file
+    cat >/var/www/html/trojan-$user.txt <<-END
+==============================
+     TROJAN ACCOUNT
+==============================
+Username     : $user
+UUID         : $uuid
+Quota        : $Quota GB
+IP Limit     : $iplimit Devices
+Domain       : $domain
+ISP          : $ISP
+City         : $CITY
+==============================
+   CONFIGURATION FILES
+==============================
+# Format Trojan WS
+- name: Trojan-$user-WS
+  server: ${domain}
+  port: 443
+  type: trojan
+  password: ${uuid}
+  network: ws
+  sni: ${domain}
+  skip-cert-verify: true
+  udp: true
+  ws-opts:
+    path: /trojan-ws
+    headers:
+        Host: ${domain}
+
+# Format Trojan gRPC
+- name: Trojan-$user-gRPC
+  type: trojan
+  server: ${domain}
+  port: 443
+  password: ${uuid}
+  udp: true
+  sni: ${domain}
+  skip-cert-verify: true
+  network: grpc
+  grpc-opts:
+    grpc-service-name: trojan-grpc
+==============================
+     CONNECTION LINKS
+==============================
+Link WS      : ${trojanlink}
+Link GRPC    : ${trojanlink1}
+Link Non-TLS : ${trojanlink2}
+==============================
+Created      : $tnggl
+Expired      : $expe
+Duration     : $masaaktif Days
+==============================
+END
+
+    # Set IP limit and quota
+    if [[ $iplimit -gt 0 ]]; then
+        mkdir -p /etc/kyt/limit/trojan/ip
+        echo "$iplimit" > /etc/kyt/limit/trojan/ip/$user
+        echo -e "${GREEN}✅ IP limit set: $iplimit device(s)${NC}"
+    fi
+
+    if [ ! -e /etc/trojan ]; then
+        mkdir -p /etc/trojan
+    fi
+
+    c=$(echo "${Quota}" | sed 's/[^0-9]*//g')
+    d=$((${c} * 1024 * 1024 * 1024))
+    if [[ ${c} != "0" ]]; then
+        echo "${d}" >/etc/trojan/${user}
+    fi
+
+    # Save to database
+    DATADB=$(cat /etc/trojan/.trojan.db 2>/dev/null | grep "^###" | grep -w "${user}" | awk '{print $2}')
+    if [[ "${DATADB}" != '' ]]; then
+        sed -i "/\b${user}\b/d" /etc/trojan/.trojan.db
+    fi
+    echo "### ${user} ${exp} ${uuid} ${Quota} ${iplimit}" >>/etc/trojan/.trojan.db
+
+    show_loading "Sending notifications"
+    
+    # Notifikasi Telegram
+    TEXT="
+<b>-----------------------------------------</b>    
+<b> Peyx Tunneling Script</b>
+<b>-----------------------------------------</b>
+<b>           XRAY / TROJAN</b>
+<b>-----------------------------------------</b>
+<code>Remarks   : ${user}
+Domain    : ${domain}
+Quota     : ${Quota} GB
+Limit IP  : ${iplimit} Devices
+Port TLS  : 400-900
+Port NTLS : 80, 8080, 8081-9999
+id        : ${uuid}
+alterId   : 0
+Security  : auto
+Network   : ws / grpc
+Path      : /Multi-Path
+Dynamic   : https://bugmu.com/path
+Name      : trojan-grpc</code>
+<b>-----------------------------------------</b>
+<b>Link WS</b>
+<b>-----------------------------------------</b>
+<code>${trojanlink}</code>
+<b>-----------------------------------------</b>
+<b>Link gRPC</b>
+<b>-----------------------------------------</b>
+<code>${trojanlink1}</code>
+<b>-----------------------------------------</b>
+<b>Format OpenClash :</b> https://${domain}:81/trojan-${user}.txt
+<b>-----------------------------------------</b>
+<b>Aktif Selama   :</b> ${masaaktif} Hari
+<b>Dibuat Pada    :</b> ${tnggl}
+<b>Berakhir Pada  :</b> ${expe}
+<b>-----------------------------------------</b>"
+
+    # Kirim ke semua chatid admin
+    for CHATID in $CHATIDS; do
+        curl -s --max-time "$TIME" -X POST "$URL" \
+            -d "chat_id=${CHATID}" \
+            -d "disable_web_page_preview=1" \
+            -d "parse_mode=html" \
+            --data-urlencode "text=${TEXT}" >/dev/null
+    done
+
+    # Notifikasi transaksi
+    TEXT2="<b>-----------------------------------------</b>
+<b>TRANSAKSI BERHASIL</b>
+<b>-----------------------------------------</b>
+<b>» Produk : Trojan</b>
+<b>» ISP :</b> ${ISP}
+<b>» Domain :</b> ${domain}
+<b>» Region :</b> ${CITY}
+<b>» User :</b> ${user}
+<b>» Aktif :</b> ${masaaktif} Hari
+<b>» Limit IP :</b> ${iplimit} Devices
+<b>» Dibuat   :</b> ${tnggl}
+<b>» Berakhir :</b> ${expe}
+<b>-----------------------------------------</b>
+<i>Automatic Notification From Server...</i>"
+    
+    curl -s --max-time $TIME -X POST "$URL2" \
+         -d "chat_id=$CHATID2" \
+         -d "disable_web_page_preview=1" \
+         -d "parse_mode=html" \
+         --data-urlencode "text=$TEXT2" \
+         --data-urlencode 'reply_markup={"inline_keyboard":[[{"text":"📦 ORDER","url":"https://t.me/PeyxDev"},{"text":"💬 TESTIMONI","url":"https://t.me/pxstoree/198"}]]}' >/dev/null
+    
+    clear
+    
+    # Display result
+    echo -e "\n${GREEN}✅ Trojan Account Created Successfully!${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    echo -e "${WHITE}     ACCOUNT DETAILS${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    echo -e "${CYAN}Username         ${WHITE}: ${GREEN}$user${NC}"
+    echo -e "${CYAN}UUID             ${WHITE}: ${GREEN}$uuid${NC}"
+    echo -e "${CYAN}Quota            ${WHITE}: ${YELLOW}$Quota GB${NC}"
+    echo -e "${CYAN}IP Limit         ${WHITE}: ${YELLOW}$iplimit Device(s)${NC}"
+    echo -e "${CYAN}Duration         ${WHITE}: ${YELLOW}$masaaktif Days${NC}"
+    echo -e "${CYAN}Domain           ${WHITE}: ${GREEN}$domain${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    
+    # Display configuration info
+    echo -e "\n${WHITE}     CONFIGURATION INFO${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    echo -e "${CYAN}Link WS          ${WHITE}: ${GREEN}$trojanlink${NC}"
+    echo ""
+    echo -e "${CYAN}Link GRPC        ${WHITE}: ${GREEN}$trojanlink1${NC}"
+    echo ""
+    echo -e "${CYAN}Link Non-TLS     ${WHITE}: ${GREEN}$trojanlink2${NC}"
+    echo ""
+    echo -e "${CYAN}OpenClash Config ${WHITE}: ${GREEN}https://$domain:81/trojan-$user.txt${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    
+    # Display expiry info
+    echo -e "\n${WHITE}        EXPIRY INFO${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    echo -e "${CYAN}Created          ${WHITE}: ${GREEN}$tnggl${NC}"
+    echo -e "${CYAN}Expires          ${WHITE}: ${YELLOW}$expe${NC}"
+    echo -e "${CYAN}Duration         ${WHITE}: ${YELLOW}$masaaktif Days${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    
+    # Display monitoring info
+    echo -e "\n${GREEN}📢 Notifications sent to Telegram!${NC}"
+    echo -e "${YELLOW}🔔 Monitoring: IP Limit & Expiry notifications ACTIVE${NC}"
+    
+    echo -e "\n${BLUE}------------------------------${NC}"
+    echo -e "${PURPLE}        Script By${NC}"
+    echo -e "${YELLOW}         $nama${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    
+    # Wait for user input
+    echo -e "\n${CYAN}Press Enter to continue...${NC}"
+    read -n 1 -s
+}
+
+# Main execution
+Create_Trojan_Account

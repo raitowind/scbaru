@@ -1,0 +1,186 @@
+#!/bin/bash
+
+# Color Definitions
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+WHITE='\033[1;37m'
+NC='\033[0m'
+BOLD='\033[1m'
+
+# Getting IP
+MYIP=$(curl -sS ipv4.icanhazip.com)
+
+# Bot configuration
+KEY=$(grep -E "^#bot# " "/etc/bot/.bot.db" 2>/dev/null | head -n1 | cut -d ' ' -f 2 || echo "")
+CHATIDS=$(grep -E "^#bot# " "/etc/bot/.bot.db" 2>/dev/null | cut -d ' ' -f 3 || echo "")
+TIME="10"
+URL="https://api.telegram.org/bot$KEY/sendMessage"
+
+# Transaction bot
+CHATID2=$(grep -E "^#bottrx# " "/etc/bottrx/.bottrx.db" 2>/dev/null | cut -d ' ' -f 3 || echo "")
+KEY2=$(grep -E "^#bottrx# " "/etc/bottrx/.bottrx.db" 2>/dev/null | cut -d ' ' -f 2 || echo "")
+URL2="https://api.telegram.org/bot$KEY2/sendMessage"
+
+clear
+echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+echo -e "${BLUE}│${YELLOW}        ╔═══════════════════════════╗${BLUE}            │${NC}"
+echo -e "${BLUE}│${YELLOW}        ║       👥 RENEW SSH        ║${BLUE}            │${NC}"
+echo -e "${BLUE}│${YELLOW}        ╚═══════════════════════════╝${BLUE}            │${NC}"
+echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+echo
+
+echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+echo -e "${BLUE}│${WHITE}             📊 SSH ACCOUNT LIST${BLUE}                 │${NC}"
+echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+echo -e "${BLUE}│${WHITE}  USERNAME         EXP DATE         STATUS${BLUE}       │${NC}"
+echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+
+# Display SSH users
+while read expired
+do
+    AKUN="$(echo $expired | cut -d: -f1)"
+    ID="$(echo $expired | grep -v nobody | cut -d: -f3)"
+    exp="$(chage -l $AKUN | grep "Account expires" | awk -F": " '{print $2}')"
+    status="$(passwd -S $AKUN | awk '{print $2}' )"
+    if [[ $ID -ge 1000 ]]; then
+        if [[ "$status" = "L" ]]; then
+            printf "${BLUE}│${WHITE}  %-15s %-15s ${RED}%-10s${WHITE}     ${BLUE}│${NC}\n" "$AKUN" "$exp" "LOCKED"
+        else
+            printf "${BLUE}│${WHITE}  %-15s %-15s ${GREEN}%-10s${WHITE}     ${BLUE}│${NC}\n" "$AKUN" "$exp" "UNLOCKED"
+        fi
+    fi
+done < /etc/passwd
+
+echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+echo -e "${BLUE}│${WHITE}           🔍 MASUKKAN USERNAME ANDA${BLUE}             │${NC}"
+echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+echo
+read -p "   Username : " User
+
+egrep "^$User" /etc/passwd >/dev/null
+if [ $? -eq 0 ]; then
+    # Get current expire date from shadow
+    CURRENT_EXPIRE=$(chage -l $User | grep "Account expires" | awk -F": " '{print $2}')
+    
+    # Get password from database (tidak diubah)
+    PASS_DB=$(cat /etc/ssh/.ssh.db 2>/dev/null | grep -w "$User" | awk '{print $2}')
+    IPLIMIT=$(cat /etc/ssh/.ssh.db 2>/dev/null | grep -w "$User" | awk '{print $4}')
+    
+    echo
+    read -p "   Day Extend : " Days
+    
+    # Tambah hari dari tanggal expired yang sekarang (MAJU)
+    if [[ "$CURRENT_EXPIRE" == "never" ]]; then
+        # Jika tidak pernah expired, mulai dari hari ini
+        NEW_EXPIRE_DATE=$(date -d "$Days days" +%Y-%m-%d)
+        OLD_EXPIRE="never"
+    else
+        # Tambah hari dari tanggal Exp Lama
+        NEW_EXPIRE_DATE=$(date -d "$CURRENT_EXPIRE + $Days days" +%Y-%m-%d)
+        OLD_EXPIRE="$CURRENT_EXPIRE"
+    fi
+    
+    # Format untuk display
+    Expiration_Display=$(date -d "$NEW_EXPIRE_DATE" '+%d %b %Y')
+    
+    # Format untuk database SSH (format: tgl bln, thn)
+    tgl=$(date -d "$NEW_EXPIRE_DATE" +"%d")
+    bln=$(date -d "$NEW_EXPIRE_DATE" +"%b")
+    thn=$(date -d "$NEW_EXPIRE_DATE" +"%Y")
+    expe="$tgl $bln, $thn"
+    
+    # Update expired date di shadow (TANPA mengubah password)
+    usermod -e $NEW_EXPIRE_DATE $User
+    
+    # Unlock user jika terkunci
+    passwd -u $User 2>/dev/null
+    
+    # Update database SSH
+    if [ -f /etc/ssh/.ssh.db ]; then
+        # Hapus entry lama jika ada
+        sed -i "/^#ssh# $User /d" /etc/ssh/.ssh.db
+        # Tambah entry baru
+        echo "#ssh# $User $PASS_DB 0 $IPLIMIT $expe" >> /etc/ssh/.ssh.db
+    fi
+    
+    # Send notification to Telegram
+    TEXT="
+<code>------------------------------</code>
+<b>🔄 RENEW SSH ACCOUNT</b>
+<code>------------------------------</code>
+<code>Username    : $User</code>
+<code>Password    : $PASS_DB</code>
+<code>Limit IP    : $IPLIMIT Device</code>
+<code>------------------------------</code>
+<code>Exp Lama : $OLD_EXPIRE</code>
+<code>Exp Baru : $Expiration_Display</code>
+<code>------------------------------</code>"
+
+    # Send to all chat IDs
+    for CHATID in $CHATIDS; do
+        curl -s --max-time "$TIME" \
+            -d "chat_id=$CHATID&disable_web_page_preview=1&text=$TEXT&parse_mode=html" \
+            "$URL" >/dev/null
+    done
+
+    # Transaction notification
+    TEXT2="
+<b>-----------------------------------------</b>
+   <b>🔄 RENEW SSH ACCOUNT</b>
+<b>-----------------------------------------</b>
+<b>Status     : BERHASIL ✅</b>
+<b>User : ${User}</b>
+<b>Password : ${PASS_DB}</b>
+<b>Limit IP : ${IPLIMIT} Device</b>
+<b>Extend : ${Days} Hari</b>
+<b>Exp Lama : ${OLD_EXPIRE}</b>
+<b>Exp Baru : ${Expiration_Display}</b>
+<b>-----------------------------------------</b>
+<i>Automatic Notification From Server...</i>"
+    
+    curl -s --max-time $TIME -X POST "$URL2" \
+         -d "chat_id=$CHATID2" \
+         -d "disable_web_page_preview=1" \
+         -d "parse_mode=html" \
+         --data-urlencode "text=$TEXT2" >/dev/null
+    
+    clear
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${GREEN}        ╔═══════════════════════════╗${BLUE}            │${NC}"
+    echo -e "${BLUE}│${GREEN}        ║   ✅ EXTEND SSH ACCOUNT   ║${BLUE}            │${NC}"
+    echo -e "${BLUE}│${GREEN}        ║       SUCCESSFULLY        ║${BLUE}            │${NC}"
+    echo -e "${BLUE}│${GREEN}        ╚═══════════════════════════╝${BLUE}            │${NC}"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${WHITE}   Username   : ${GREEN}$User${BLUE}                               │${NC}"
+    echo -e "${BLUE}│${WHITE}   Password   : ${GREEN}$PASS_DB${BLUE}                               │${NC}"
+    echo -e "${BLUE}│${WHITE}   Limit IP   : ${GREEN}$IPLIMIT Device${BLUE}                        │${NC}"
+    echo -e "${BLUE}│${WHITE}   Days Added : ${GREEN}$Days Days${BLUE}                        │${NC}"
+    echo -e "${BLUE}│${WHITE}   Expires on : ${GREEN}$Expiration_Display${BLUE}                      │${NC}"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+    echo -e "${CYAN}Press any key to continue...${NC}"
+    read -n 1 -s -r
+    menu
+else
+    clear
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${RED}        ╔═══════════════════════════╗${BLUE}${NC}"
+    echo -e "${BLUE}│${RED}        ║   ❌ EXTEND SSH ACCOUNT   ║${BLUE}${NC}"
+    echo -e "${BLUE}│${RED}        ║         FAILED            ║${BLUE}${NC}"
+    echo -e "${BLUE}│${RED}        ╚═══════════════════════════╝${BLUE}${NC}"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${RED}        USERNAME TIDAK DITEMUKAN${BLUE}                 │${NC}"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+    echo -e "${CYAN}Press any key to continue...${NC}"
+    read -n 1 -s -r
+    menu
+fi

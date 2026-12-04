@@ -1,0 +1,263 @@
+{
+  "services": {
+    "ssh": {
+      "ID NEVACLOUD": {
+        "evan": {
+          "username": "evan",
+          "data": {
+            "expiry_date": "May 20, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "frendy": {
+          "username": "frendy",
+          "data": {
+            "expiry_date": "May 21, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "rafzx": {
+          "username": "rafzx",
+          "data": {
+            "expiry_date": "May 20, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "Komarr": {
+          "username": "Komarr",
+          "data": {
+            "expiry_date": "May 19, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "deyxx": {
+          "username": "deyxx",
+          "data": {
+            "expiry_date": "Jun 07, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "kempong": {
+          "username": "kempong",
+          "data": {
+            "expiry_date": "May 25, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "ziak": {
+          "username": "ziak",
+          "data": {
+            "expiry_date": "May 26, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "snapd-range-524288-root": {
+          "username": "snapd-range-524288-root",
+          "data": {
+            "expiry_date": "never",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "snap_daemon": {
+          "username": "snap_daemon",
+          "data": {
+            "expiry_date": "never",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "Popol": {
+          "username": "Popol",
+          "data": {
+            "expiry_date": "May 06, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "lucky": {
+          "username": "lucky",
+          "data": {
+            "expiry_date": "May 31, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "mint": {
+          "username": "mint",
+          "data": {
+            "expiry_date": "May 18, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "Kakashi": {
+          "username": "Kakashi",
+          "data": {
+            "expiry_date": "May 06, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "tesda": {
+          "username": "tesda",
+          "data": {
+            "expiry_date": "May 05, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "sasa": {
+          "username": "sasa",
+          "data": {
+            "expiry_date": "May 09, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "trial796323": {
+          "username": "trial796323",
+          "data": {
+            "expiry_date": "May 05, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "trial862065": {
+          "username": "trial862065",
+          "data": {
+            "expiry_date": "May 05, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "trialSSH67603570": {
+          "username": "trialSSH67603570",
+          "data": {
+            "expiry_date": "May 05, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "Muis15": {
+          "username": "Muis15",
+          "data": {
+            "expiry_date": "May 11, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "febru": {
+          "username": "febru",
+          "data": {
+            "expiry_date": "May 20, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "edukasii": {
+          "username": "edukasii",
+          "data": {
+            "expiry_date": "May 19, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "trial207419": {
+          "username": "trial207419",
+          "data": {
+            "expiry_date": "May 05, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "trial6025": {
+          "username": "trial6025",
+          "data": {
+            "expiry_date": "May 05, 2026",
+            "server": "ID NEVACLOUD"
+          }
+        }
+      }
+    },
+    "vmess": {
+      "ID NEVACLOUD": {
+        "17052026": {
+          "username": "17052026",
+          "data": {
+            "expiry_date": "2026-05-17",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "anggis": {
+          "username": "anggis",
+          "data": {
+            "expiry_date": "2026-05-16",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "ig-vip": {
+          "username": "ig-vip",
+          "data": {
+            "expiry_date": "2026-05-05",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "hidayat98": {
+          "username": "hidayat98",
+          "data": {
+            "expiry_date": "2026-05-05",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "aldy": {
+          "username": "aldy",
+          "data": {
+            "expiry_date": "2026-05-15",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "gogon": {
+          "username": "gogon",
+          "data": {
+            "expiry_date": "2026-05-20",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "rafi": {
+          "username": "rafi",
+          "data": {
+            "expiry_date": "2026-05-29",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "Hyuganezi": {
+          "username": "Hyuganezi",
+          "data": {
+            "expiry_date": "2026-05-30",
+            "server": "ID NEVACLOUD"
+          }
+        }
+      }
+    },
+    "vless": {},
+    "trojan": {
+      "ID NEVACLOUD": {
+        "rahmatmaulana": {
+          "username": "rahmatmaulana",
+          "data": {
+            "expiry_date": "2026-07-02",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "hejsjsjsj": {
+          "username": "hejsjsjsj",
+          "data": {
+            "expiry_date": "2026-05-06",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "jejejsjs": {
+          "username": "jejejsjs",
+          "data": {
+            "expiry_date": "2026-05-04",
+            "server": "ID NEVACLOUD"
+          }
+        },
+        "test": {
+          "username": "test",
+          "data": {
+            "expiry_date": "2026-05-10",
+            "server": "ID NEVACLOUD"
+          }
+        }
+      }
+    },
+    "zivpn": {}
+  }
+}

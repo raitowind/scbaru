@@ -1,0 +1,450 @@
+#!/bin/bash
+
+# Script Termux untuk manajemen DNS Cloudflare yang bisa dipanggil dari bot
+# Simpan sebagai: /usr/local/bin/cf-bot
+
+# Konfigurasi
+CONFIG_DIR="/etc/cf-bot"
+CONFIG_FILE="$CONFIG_DIR/config.cfg"
+LOG_FILE="/var/log/cf-bot.log"
+
+# Warna untuk output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+NC='\033[0m' # No Color
+
+# Fungsi untuk logging
+log() {
+    echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "$LOG_FILE"
+}
+
+# Fungsi untuk validasi IPv4
+validate_ipv4() {
+    local ip=$1
+    local stat=1
+    
+    if [[ $ip =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+        OIFS=$IFS
+        IFS='.'
+        ip=($ip)
+        IFS=$OIFS
+        [[ ${ip[0]} -le 255 && ${ip[1]} -le 255 && ${ip[2]} -le 255 && ${ip[3]} -le 255 ]]
+        stat=$?
+    fi
+    return $stat
+}
+
+# Fungsi untuk memuat konfigurasi
+load_config() {
+    if [ ! -d "$CONFIG_DIR" ]; then
+        mkdir -p "$CONFIG_DIR"
+        chmod 700 "$CONFIG_DIR"
+    fi
+    
+    if [ -f "$CONFIG_FILE" ]; then
+        source "$CONFIG_FILE"
+    else
+        echo -e "${RED}Error: File konfigurasi tidak ditemukan${NC}"
+        echo -e "${YELLOW}Silakan buat konfigurasi terlebih dahulu:${NC}"
+        echo -e "${CYAN}cf-bot config set email your_email@example.com${NC}"
+        echo -e "${CYAN}cf-bot config set key your_api_key${NC}"
+        echo -e "${CYAN}cf-bot config set zone your_zone_id${NC}"
+        exit 1
+    fi
+}
+
+# Fungsi untuk menyimpan konfigurasi
+save_config() {
+    echo "CF_API_EMAIL=\"$CF_API_EMAIL\"" > "$CONFIG_FILE"
+    echo "CF_API_KEY=\"$CF_API_KEY\"" >> "$CONFIG_FILE"
+    echo "CF_ZONE_ID=\"$CF_ZONE_ID\"" >> "$CONFIG_FILE"
+    chmod 600 "$CONFIG_FILE"
+    echo -e "${GREEN}Konfigurasi berhasil disimpan${NC}"
+}
+
+# Fungsi untuk mengecek dependensi
+check_dependencies() {
+    local deps=("curl" "jq")
+    for dep in "${deps[@]}"; do
+        if ! command -v "$dep" &> /dev/null; then
+            echo -e "${RED}Error: $dep tidak terinstall${NC}"
+            exit 1
+        fi
+    done
+}
+
+# Fungsi untuk membuat API request ke Cloudflare
+cf_api_request() {
+    local method=$1
+    local endpoint=$2
+    local data=$3
+    
+    local response=$(curl -s -X "$method" \
+        "https://api.cloudflare.com/client/v4/zones/$CF_ZONE_ID/$endpoint" \
+        -H "X-Auth-Email: $CF_API_EMAIL" \
+        -H "X-Auth-Key: $CF_API_KEY" \
+        -H "Content-Type: application/json" \
+        --data "$data" \
+        -w "\n%{http_code}")
+    
+    local http_code=$(echo "$response" | tail -n1)
+    local content=$(echo "$response" | sed '$d')
+    
+    echo "$content"
+    return $http_code
+}
+
+# Fungsi untuk menambahkan DNS record
+add_record() {
+    local name=$1
+    local type=$2
+    local content=$3
+    local ttl=${4:-1}
+    local proxied=${5:-false}
+    local priority=${6:-10}
+    
+    # Validasi input
+    if [ -z "$name" ] || [ -z "$type" ] || [ -z "$content" ]; then
+        echo -e "${RED}Error: Nama, type, dan content harus diisi${NC}"
+        return 1
+    fi
+    
+    type=$(echo "$type" | tr '[:lower:]' '[:upper:]')
+    
+    # Validasi berdasarkan type
+    case $type in
+        "A")
+            if ! validate_ipv4 "$content"; then
+                echo -e "${RED}Error: Konten untuk record A harus berupa alamat IPv4 yang valid${NC}"
+                return 1
+            fi
+            ;;
+        "AAAA")
+            if [[ ! "$content" =~ : ]]; then
+                echo -e "${RED}Error: Konten untuk record AAAA harus berupa alamat IPv6${NC}"
+                return 1
+            fi
+            ;;
+    esac
+    
+    # Build payload
+    local payload="{\"type\":\"$type\",\"name\":\"$name\",\"content\":\"$content\",\"ttl\":$ttl,\"proxied\":$proxied"
+    
+    if [ "$type" = "MX" ]; then
+        payload="$payload,\"priority\":$priority"
+    fi
+    
+    payload="$payload}"
+    
+    # Kirim request ke Cloudflare
+    local response=$(cf_api_request "POST" "dns_records" "$payload")
+    local http_code=$?
+    
+    if [ $http_code -eq 200 ]; then
+        if echo "$response" | jq -e '.success' > /dev/null; then
+            local record_id=$(echo "$response" | jq -r '.result.id')
+            echo -e "${GREEN}✅ Record berhasil ditambahkan${NC}"
+            echo -e "${CYAN}ID Record: $record_id${NC}"
+            log "Record added: $name ($type) -> $content"
+            return 0
+        else
+            local error_msg=$(echo "$response" | jq -r '.errors[0].message')
+            echo -e "${RED}❌ Gagal menambahkan record: $error_msg${NC}"
+            log "Failed to add record: $error_msg"
+            return 1
+        fi
+    else
+        echo -e "${RED}❌ Error HTTP $http_code${NC}"
+        log "HTTP Error $http_code when adding record"
+        return 1
+    fi
+}
+
+# Fungsi untuk menghapus DNS record
+delete_record() {
+    local record_id=$1
+    
+    if [ -z "$record_id" ]; then
+        echo -e "${RED}Error: ID Record harus diisi${NC}"
+        return 1
+    fi
+    
+    local response=$(cf_api_request "DELETE" "dns_records/$record_id" "")
+    local http_code=$?
+    
+    if [ $http_code -eq 200 ]; then
+        if echo "$response" | jq -e '.success' > /dev/null; then
+            echo -e "${GREEN}✅ Record berhasil dihapus${NC}"
+            log "Record deleted: $record_id"
+            return 0
+        else
+            local error_msg=$(echo "$response" | jq -r '.errors[0].message')
+            echo -e "${RED}❌ Gagal menghapus record: $error_msg${NC}"
+            log "Failed to delete record: $error_msg"
+            return 1
+        fi
+    else
+        echo -e "${RED}❌ Error HTTP $http_code${NC}"
+        log "HTTP Error $http_code when deleting record"
+        return 1
+    fi
+}
+
+# Fungsi untuk menampilkan semua DNS records
+list_records() {
+    local response=$(cf_api_request "GET" "dns_records" "")
+    local http_code=$?
+    
+    if [ $http_code -eq 200 ]; then
+        if echo "$response" | jq -e '.success' > /dev/null; then
+            echo -e "${GREEN}📋 DAFTAR DNS RECORDS:${NC}"
+            echo -e "${BLUE}=================================================${NC}"
+            
+            echo "$response" | jq -r '.result[] | "\(.id) \(.type) \(.name) \(.content) \(.ttl) \(.proxied)"' | \
+            while read -r id type name content ttl proxied; do
+                printf "%-20s %-8s %-25s %-20s %-6s %-8s\n" \
+                    "${id:0:20}" "$type" "${name:0:25}" "${content:0:20}" "$ttl" "$proxied"
+            done
+            
+            echo -e "${BLUE}=================================================${NC}"
+            log "Records listed successfully"
+            return 0
+        else
+            local error_msg=$(echo "$response" | jq -r '.errors[0].message')
+            echo -e "${RED}❌ Gagal mendapatkan records: $error_msg${NC}"
+            log "Failed to list records: $error_msg"
+            return 1
+        fi
+    else
+        echo -e "${RED}❌ Error HTTP $http_code${NC}"
+        log "HTTP Error $http_code when listing records"
+        return 1
+    fi
+}
+
+# Fungsi untuk mengedit DNS record
+edit_record() {
+    local record_id=$1
+    local field=$2
+    local value=$3
+    
+    if [ -z "$record_id" ] || [ -z "$field" ] || [ -z "$value" ]; then
+        echo -e "${RED}Error: ID Record, field, dan value harus diisi${NC}"
+        return 1
+    fi
+    
+    # Validasi value berdasarkan field
+    case $field in
+        "type")
+            value=$(echo "$value" | tr '[:lower:]' '[:upper:]')
+            ;;
+        "content")
+            # Dapatkan type record saat ini untuk validasi
+            local current_record=$(cf_api_request "GET" "dns_records/$record_id" "")
+            if echo "$current_record" | jq -e '.success' > /dev/null; then
+                local current_type=$(echo "$current_record" | jq -r '.result.type')
+                case $current_type in
+                    "A")
+                        if ! validate_ipv4 "$value"; then
+                            echo -e "${RED}Error: Konten untuk record A harus berupa alamat IPv4 yang valid${NC}"
+                            return 1
+                        fi
+                        ;;
+                    "AAAA")
+                        if [[ ! "$value" =~ : ]]; then
+                            echo -e "${RED}Error: Konten untuk record AAAA harus berupa alamat IPv6${NC}"
+                            return 1
+                        fi
+                        ;;
+                esac
+            fi
+            ;;
+    esac
+    
+    local payload="{\"$field\":\"$value\"}"
+    local response=$(cf_api_request "PUT" "dns_records/$record_id" "$payload")
+    local http_code=$?
+    
+    if [ $http_code -eq 200 ]; then
+        if echo "$response" | jq -e '.success' > /dev/null; then
+            echo -e "${GREEN}✅ Record berhasil diperbarui${NC}"
+            log "Record updated: $record_id - $field = $value"
+            return 0
+        else
+            local error_msg=$(echo "$response" | jq -r '.errors[0].message')
+            echo -e "${RED}❌ Gagal memperbarui record: $error_msg${NC}"
+            log "Failed to update record: $error_msg"
+            return 1
+        fi
+    else
+        echo -e "${RED}❌ Error HTTP $http_code${NC}"
+        log "HTTP Error $http_code when updating record"
+        return 1
+    fi
+}
+
+# Fungsi untuk mencari record berdasarkan nama
+find_record() {
+    local name=$1
+    
+    if [ -z "$name" ]; then
+        echo -e "${RED}Error: Nama record harus diisi${NC}"
+        return 1
+    fi
+    
+    local response=$(cf_api_request "GET" "dns_records?name=$name" "")
+    local http_code=$?
+    
+    if [ $http_code -eq 200 ]; then
+        if echo "$response" | jq -e '.success' > /dev/null; then
+            local count=$(echo "$response" | jq -r '.result | length')
+            if [ "$count" -gt 0 ]; then
+                echo -e "${GREEN}🔍 RECORD DITEMUKAN:${NC}"
+                echo -e "${BLUE}=================================================${NC}"
+                
+                echo "$response" | jq -r '.result[] | "\(.id) \(.type) \(.name) \(.content) \(.ttl) \(.proxied)"' | \
+                while read -r id type name content ttl proxied; do
+                    printf "%-20s %-8s %-25s %-20s %-6s %-8s\n" \
+                        "${id:0:20}" "$type" "${name:0:25}" "${content:0:20}" "$ttl" "$proxied"
+                done
+                
+                echo -e "${BLUE}=================================================${NC}"
+                log "Record found: $name"
+                return 0
+            else
+                echo -e "${YELLOW}⚠️ Record tidak ditemukan${NC}"
+                log "Record not found: $name"
+                return 1
+            fi
+        else
+            local error_msg=$(echo "$response" | jq -r '.errors[0].message')
+            echo -e "${RED}❌ Gagal mencari record: $error_msg${NC}"
+            log "Failed to find record: $error_msg"
+            return 1
+        fi
+    else
+        echo -e "${RED}❌ Error HTTP $http_code${NC}"
+        log "HTTP Error $http_code when finding record"
+        return 1
+    fi
+}
+
+# Fungsi untuk menampilkan bantuan
+show_help() {
+    echo -e "${GREEN}📖 CF-BOT - Cloudflare DNS Management Tool${NC}"
+    echo -e "${CYAN}Usage: cf-bot [command] [options]${NC}"
+    echo
+    echo -e "${YELLOW}Commands:${NC}"
+    echo -e "  ${GREEN}add${NC}        - Menambahkan DNS record baru"
+    echo -e "  ${GREEN}delete${NC}     - Menghapus DNS record"
+    echo -e "  ${GREEN}list${NC}       - Menampilkan semua DNS records"
+    echo -e "  ${GREEN}edit${NC}       - Mengedit DNS record"
+    echo -e "  ${GREEN}find${NC}       - Mencari record berdasarkan nama"
+    echo -e "  ${GREEN}config${NC}     - Mengatur konfigurasi"
+    echo -e "  ${GREEN}help${NC}       - Menampilkan bantuan ini"
+    echo
+    echo -e "${YELLOW}Examples:${NC}"
+    echo -e "  ${CYAN}cf-bot add subdomain.example.com A 192.168.1.1${NC}"
+    echo -e "  ${CYAN}cf-bot delete RECORD_ID${NC}"
+    echo -e "  ${CYAN}cf-bot list${NC}"
+    echo -e "  ${CYAN}cf-bot edit RECORD_ID content 1.2.3.4${NC}"
+    echo -e "  ${CYAN}cf-bot find subdomain.example.com${NC}"
+    echo -e "  ${CYAN}cf-bot config set email your@email.com${NC}"
+}
+
+# Fungsi untuk mengatur konfigurasi
+handle_config() {
+    local action=$1
+    local key=$2
+    local value=$3
+    
+    case $action in
+        "set")
+            case $key in
+                "email")
+                    CF_API_EMAIL="$value"
+                    save_config
+                    ;;
+                "key")
+                    CF_API_KEY="$value"
+                    save_config
+                    ;;
+                "zone")
+                    CF_ZONE_ID="$value"
+                    save_config
+                    ;;
+                *)
+                    echo -e "${RED}Error: Key konfigurasi tidak valid${NC}"
+                    echo -e "${YELLOW}Key yang valid: email, key, zone${NC}"
+                    return 1
+                    ;;
+            esac
+            ;;
+        "show")
+            if [ -f "$CONFIG_FILE" ]; then
+                echo -e "${GREEN}📋 KONFIGURASI SAAT INI:${NC}"
+                echo -e "${CYAN}Email:${NC} $CF_API_EMAIL"
+                echo -e "${CYAN}API Key:${NC} ${CF_API_KEY:0:4}...${CF_API_KEY: -4}"
+                echo -e "${CYAN}Zone ID:${NC} $CF_ZONE_ID"
+            else
+                echo -e "${RED}Error: File konfigurasi tidak ditemukan${NC}"
+                return 1
+            fi
+            ;;
+        *)
+            echo -e "${RED}Error: Action konfigurasi tidak valid${NC}"
+            echo -e "${YELLOW}Action yang valid: set, show${NC}"
+            return 1
+            ;;
+    esac
+}
+
+# Main function
+main() {
+    check_dependencies
+    
+    local command=$1
+    shift
+    
+    case $command in
+        "add")
+            load_config
+            add_record "$@"
+            ;;
+        "delete")
+            load_config
+            delete_record "$1"
+            ;;
+        "list")
+            load_config
+            list_records
+            ;;
+        "edit")
+            load_config
+            edit_record "$1" "$2" "$3"
+            ;;
+        "find")
+            load_config
+            find_record "$1"
+            ;;
+        "config")
+            handle_config "$@"
+            ;;
+        "help"|"")
+            show_help
+            ;;
+        *)
+            echo -e "${RED}Error: Command tidak dikenali${NC}"
+            show_help
+            exit 1
+            ;;
+    esac
+}
+
+# Handle jika script dipanggil langsung
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+    main "$@"
+fi

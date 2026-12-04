@@ -1,0 +1,448 @@
+#!/bin/bash
+
+# Color Definitions
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+WHITE='\033[1;37m'
+BG_BLUE='\033[44;1m'
+BG_GREEN='\033[42;1m'
+BG_RED='\033[41;1m'
+NC='\033[0m'
+BOLD='\033[1m'
+
+# Animation Characters
+SPINNER=("⣷" "⣯" "⣟" "⡿" "⢿" "⣻" "⣽" "⣾")
+
+# Function to display header
+display_header() {
+    clear
+    echo -e "${BLUE}┌─────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${YELLOW}    ╔═══════════════════════╗${BLUE}    │${NC}"
+    echo -e "${BLUE}│${YELLOW}    ║   🚀 CREATE SSH       ║${BLUE}    │${NC}"
+    echo -e "${BLUE}│${YELLOW}    ╚═══════════════════════╝${BLUE}    │${NC}"
+    echo -e "${BLUE}└─────────────────────────────────┘${NC}"
+    echo
+}
+
+# Loading animation
+show_loading() {
+    local text=$1
+    echo -ne "${CYAN}${text} ${NC}"
+    for i in {1..3}; do
+        for char in "${SPINNER[@]}"; do
+            echo -ne "\r${CYAN}${text} $char ${NC}"
+            sleep 0.1
+        done
+    done
+    echo -ne "\r${GREEN}${text} ✓ ${NC}"
+    echo
+}
+
+# Get system information
+ISP=$(curl -s ipinfo.io/org | cut -d " " -f 2-10 2>/dev/null || echo "Unknown ISP")
+CITY=$(curl -s ipinfo.io/city 2>/dev/null || echo "Unknown City")
+domain=$(cat /etc/xray/domain 2>/dev/null || echo "example.com")
+nama=$(cat /etc/xray/username 2>/dev/null || echo "SSH Manager")
+IP=$(curl -sS ipv4.icanhazip.com 2>/dev/null || echo "Unknown IP")
+
+# Bot configuration
+KEY=$(grep -E "^#bot# " "/etc/bot/.bot.db" 2>/dev/null | head -n1 | cut -d ' ' -f 2 || echo "")
+CHATIDS=$(grep -E "^#bot# " "/etc/bot/.bot.db" 2>/dev/null | cut -d ' ' -f 3 || echo "")
+TIME="10"
+URL="https://api.telegram.org/bot$KEY/sendMessage"
+
+# Transaction bot
+CHATID2=$(grep -E "^#bottrx# " "/etc/bottrx/.bottrx.db" 2>/dev/null | cut -d ' ' -f 3 || echo "")
+KEY2=$(grep -E "^#bottrx# " "/etc/bottrx/.bottrx.db" 2>/dev/null | cut -d ' ' -f 2 || echo "")
+URL2="https://api.telegram.org/bot$KEY2/sendMessage"
+
+# Function to install monitoring cron job
+install_monitoring_cron() {
+    # Create monitoring script
+    cat > /usr/local/bin/ssh_monitor.sh << 'EOF'
+#!/bin/bash
+
+# Configuration
+KEY=$(grep -E "^#bot# " "/etc/bot/.bot.db" 2>/dev/null | head -n1 | cut -d ' ' -f 2 || echo "")
+CHATIDS=$(grep -E "^#bot# " "/etc/bot/.bot.db" 2>/dev/null | cut -d ' ' -f 3 || echo "")
+TIME="10"
+URL="https://api.telegram.org/bot$KEY/sendMessage"
+
+# Function to get connection count
+get_connection_count() {
+    local username=$1
+    ss -tnp 2>/dev/null | grep ':22' | grep 'ESTAB' | awk '{print $6}' | grep -w "$username" | wc -l
+}
+
+# Function to get connected IPs
+get_connected_ips() {
+    local username=$1
+    who | grep -w "$username" | awk '{print $5}' | sed 's/[()]//g' | sort | uniq | tr '\n' ', ' | sed 's/, $//'
+}
+
+# Monitor SSH logins
+tail -n 20 /var/log/auth.log 2>/dev/null | grep "Accepted password for" | while read line; do
+    if [[ $line =~ Accepted[[:space:]]+password[[:space:]]+for[[:space:]]+([^[:space:]]+)[[:space:]]+from[[:space:]]+([^[:space:]]+) ]]; then
+        username="${BASH_REMATCH[1]}"
+        client_ip="${BASH_REMATCH[2]}"
+        
+        # Check if IP limit is set for this user
+        if [ -f "/etc/peyx/limit/ssh/ip/$username" ]; then
+            ip_limit=$(cat "/etc/peyx/limit/ssh/ip/$username" 2>/dev/null)
+            
+            if [ "$ip_limit" -gt 0 ]; then
+                sleep 3  # Wait for connection to establish
+                
+                current_connections=$(get_connection_count "$username")
+                connected_ips=$(get_connected_ips "$username")
+                
+                if [ "$current_connections" -gt "$ip_limit" ]; then
+                    TEXT="
+<code>------------------------------</code>
+<b>⚠️ IP LIMIT EXCEEDED</b>
+<code>------------------------------</code>
+<code>Username      : $username</code>
+<code>Current IPs   : $current_connections</code>
+<code>Allowed IPs   : $ip_limit</code>
+<code>Client IP     : $client_ip</code>
+<code>All IPs       : $connected_ips</code>
+<code>Time          : $(date)</code>
+<code>------------------------------</code>"
+                    
+                    for CHATID in $CHATIDS; do
+                        curl -s --max-time "$TIME" \
+                            -d "chat_id=$CHATID&disable_web_page_preview=1&text=$TEXT&parse_mode=html" \
+                            "$URL" >/dev/null
+                    done
+                    
+                    echo "$(date): IP Limit Exceeded - User: $username, IP: $client_ip, Current: $current_connections, Allowed: $ip_limit" >> /var/log/ssh_ip_limit.log
+                fi
+            fi
+        fi
+    fi
+done
+
+# Check expired accounts (run once per hour at minute 0)
+if [ "$(date +%M)" = "00" ]; then
+    today=$(date +"%Y-%m-%d")
+    
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^#ssh#[[:space:]]+([^[:space:]]+)[[:space:]]+([^[:space:]]+)[[:space:]]+([^[:space:]]+)[[:space:]]+([^[:space:]]+)[[:space:]]+([^[:space:]]+[[:space:]]+[^[:space:]]+,[[:space:]]+[^[:space:]]+) ]]; then
+            username="${BASH_REMATCH[1]}"
+            expire_date="${BASH_REMATCH[5]}"
+            expire_iso=$(date -d "$expire_date" +"%Y-%m-%d" 2>/dev/null)
+            
+            if [ "$expire_iso" = "$today" ]; then
+                TEXT="
+<code>------------------------------</code>
+<b>🔔 ACCOUNT EXPIRED</b>
+<code>------------------------------</code>
+<code>Username      : $username</code>
+<code>Status        : EXPIRED TODAY</code>
+<code>Expiry Date   : $expire_date</code>
+<code>Time          : $(date)</code>
+<code>------------------------------</code>"
+                
+                for CHATID in $CHATIDS; do
+                    curl -s --max-time "$TIME" \
+                        -d "chat_id=$CHATID&disable_web_page_preview=1&text=$TEXT&parse_mode=html" \
+                        "$URL" >/dev/null
+                done
+                
+                echo "$(date): Account Expired - User: $username, Expiry: $expire_date" >> /var/log/ssh_expiry.log
+            fi
+        fi
+    done < /etc/ssh/.ssh.db
+fi
+EOF
+
+    chmod +x /usr/local/bin/ssh_monitor.sh
+    
+    # Add to crontab - run every minute
+    (crontab -l 2>/dev/null | grep -v "/usr/local/bin/ssh_monitor.sh"; echo "* * * * * /usr/local/bin/ssh_monitor.sh") | crontab -
+}
+
+# Function to create SSH account
+Create_SSH_Account() {
+    display_header
+    echo -e "\n${BG_GREEN}${WHITE} CREATE SSH ACCOUNT ${NC}"
+    echo -e "${BLUE}─────────────────────────${NC}"
+    echo
+    
+    # Install monitoring service
+    show_loading "Installing monitoring service"
+    install_monitoring_cron
+    
+    # Input details
+    echo -e "${CYAN}╭─ ACCOUNT DETAILS ${NC}"
+    echo -e "${CYAN}╰──────────────────${NC}"
+    echo -e "${WHITE}Enter account information${NC}"
+    echo -ne "${PURPLE}➤ Username: ${NC}"
+    read Login
+    
+    # Validasi input username
+    if [[ -z "$Login" ]]; then
+        echo -e "\n${RED}❌ Error: Username cannot be empty!${NC}"
+        sleep 2
+        return 1
+    fi
+    
+    echo -ne "${PURPLE}➤ Password: ${NC}"
+    read Pass
+    
+    # Validasi input password
+    if [[ -z "$Pass" ]]; then
+        echo -e "\n${RED}❌ Error: Password cannot be empty!${NC}"
+        sleep 2
+        return 1
+    fi
+    
+    echo -e "\n${YELLOW}Note: Enter 0 for no limit${NC}"
+    echo -ne "${PURPLE}➤ Limit IP: ${NC}"
+    read iplimit
+    
+    echo -ne "${PURPLE}➤ Duration (days): ${NC}"
+    read masaaktif
+    
+    # Validasi input duration
+    if ! [[ "$masaaktif" =~ ^[0-9]+$ ]] || [ "$masaaktif" -lt 1 ]; then
+        echo -e "\n${RED}❌ Error: Please enter valid days!${NC}"
+        sleep 2
+        return 1
+    fi
+    
+    show_loading "Creating SSH account"
+    
+    # Set default values
+    Quota=0
+    
+    # Create user account
+    useradd -e $(date -d "$masaaktif days" +"%Y-%m-%d") -s /bin/false -M $Login 2>/dev/null
+    if [ $? -ne 0 ]; then
+        echo -e "\n${RED}❌ Error: Failed to create user account!${NC}"
+        return 1
+    fi
+    
+    echo -e "$Pass\n$Pass\n" | passwd $Login &> /dev/null
+    
+    # Set IP limit
+    if [[ $iplimit -gt 0 ]]; then
+        mkdir -p /etc/peyx/limit/ssh/ip/
+        echo "$iplimit" > /etc/peyx/limit/ssh/ip/$Login
+    fi
+    
+    # Set dates
+    tgl=$(date -d "$masaaktif days" +"%d")
+    bln=$(date -d "$masaaktif days" +"%b")
+    thn=$(date -d "$masaaktif days" +"%Y")
+    expe="$tgl $bln, $thn"
+    tgl2=$(date +"%d")
+    bln2=$(date +"%b")
+    thn2=$(date +"%Y")
+    tnggl="$tgl2 $bln2, $thn2"
+    
+    # Save to database
+    if [ ! -e /etc/ssh ]; then
+        mkdir -p /etc/ssh
+    fi
+    
+    DATADB=$(cat /etc/ssh/.ssh.db 2>/dev/null | grep "^#ssh#" | grep -w "${Login}" | awk '{print $2}')
+    if [[ "${DATADB}" != '' ]]; then
+        sed -i "/\b${Login}\b/d" /etc/ssh/.ssh.db
+    fi
+    echo "#ssh# ${Login} ${Pass} ${Quota} ${iplimit} ${expe}" >> /etc/ssh/.ssh.db
+    
+    show_loading "Configuring system"
+    
+    # Define payloads
+    PAYLOADWS="GET / HTTP/1.1[crlf]Host: [host][crlf]Connection: Upgrade[crlf]User-Agent: [ua][crlf]Upgrade: websocket[crlf][crlf]"
+    PAYLOADTLS="GET wss://$domain/ HTTP/1.1[crlf]Host: [host][crlf]Connection: Upgrade[crlf]User-Agent: [ua][crlf]Upgrade: websocket[crlf][crlf]"
+    PAYLOADHANCED="HEAD / HTTP/1.1[crlf]Host: Masukan_Bug[crlf][crlf]PATCH / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf][split]HTTP/ 1[crlf][crlf]"
+    
+    # Create account info file
+    cat > /var/www/html/ssh-$Login.txt <<- END
+==============================
+     SSH OVPN ACCOUNT
+==============================
+Username     : $Login
+Password     : $Pass
+IP Limit     : $iplimit Devices
+Domain       : $domain
+ISP          : $ISP
+City         : $CITY
+==============================
+    PORT CONFIGURATION
+==============================
+OpenSSH      : 22, 143, 443
+Dropbear     : 109, 443
+SSH WS       : 80, 8080, 8081-9999
+SSH SSL WS   : 443
+SSH UDP      : 1-65535
+SSL/TLS      : 400-900
+OVPN WS SSL  : 443
+OVPN SSL     : 443
+OVPN TCP     : 1194, 443
+OVPN UDP     : 2200
+BadVPN UDP   : 7100, 7300
+==============================
+   CONNECTION STRINGS
+==============================
+SSH WebSocket: $domain:80@$Login:$Pass
+SSH SSL      : $domain:443@$Login:$Pass
+SSH UDP      : $domain:1-65535@$Login:$Pass
+==============================
+     PAYLOAD CONFIG
+==============================
+WS Payload   : $PAYLOADWS
+TLS Payload  : $PAYLOADTLS
+Enhanced     : $PAYLOADHANCED
+==============================
+    DOWNLOAD LINKS
+==============================
+OVPN Config  : https://$domain:81/
+Account Info : https://$domain:81/ssh-$Login.txt
+==============================
+Created      : $tnggl
+Expired      : $expe
+Duration     : $masaaktif Days
+==============================
+END
+
+    show_loading "Sending notifications"
+    
+    # Notifikasi Telegram
+    TEXT="
+<code>------------------------------</code>
+<b> Peyx Tunneling Script</b>
+<code>------------------------------</code>
+<code>SSH OVPN Account     </code>
+<code>------------------------------</code>
+<code>Username         : </code> <code>$Login</code>
+<code>Password         : </code> <code>$Pass</code>
+<code>Limit IP         : </code> <code>$iplimit</code>
+<code>------------------------------</code>
+<code>Host             : </code> <code>$domain</code>
+<code>Port OpenSSH     : 443, 80, 22</code>
+<code>Port Dropbear    : 443, 109</code>
+<code>Port SSH WS      : 80, 8080, 8081-9999 </code>
+<code>Port SSH UDP     : 1-65535 </code>
+<code>Port SSH SSL WS  : 443</code>
+<code>Port SSL/TLS     : 400-900</code>
+<code>Port OVPN WS SSL : 443</code>
+<code>Port OVPN SSL    : 443</code>
+<code>Port OVPN TCP    : 443, 1194</code>
+<code>Port OVPN UDP    : 2200</code>
+<code>BadVPN UDP       : 7100, 7300, 7300</code>
+<code>------------------------------</code>
+<code>SSH WEBSOCKET    : </code><code>$domain:80@$Login:$Pass</code>
+<code>SSH SSL          : </code><code>$domain:443@$Login:$Pass</code>
+<code>SSH UDP          : </code><code>$domain:1-65535@$Login:$Pass</code>
+<code>------------------------------</code>
+<code>Payload WSS      : </code><code>GET wss://BUG.COM/ HTTP/1.1[crlf]Host: $domain[crlf]Upgrade: websocket[crlf][crlf]</code>
+<code>------------------------------</code>
+OVPN Download : https://$domain:81/
+<code>------------------------------</code>
+<code>Save Link Account: </code>https://$domain:81/ssh-$Login.txt
+<code>------------------------------</code>
+Aktif Selama         : $masaaktif Hari
+Dibuat Pada          : $tnggl
+Berakhir Pada        : $expe
+<code>------------------------------</code>
+"
+
+    # Kirim ke semua chatid
+    for CHATID in $CHATIDS; do
+        curl -s --max-time "$TIME" \
+            -d "chat_id=$CHATID&disable_web_page_preview=1&text=$TEXT&parse_mode=html" \
+            "$URL" >/dev/null
+    done
+
+    # Notifikasi transaksi
+    TEXT2="
+<b>-----------------------------------------</b>
+   <b>TRANSAKSI BERHASIL</b>
+<b>-----------------------------------------</b>
+<b>» Produk : SSH</b>
+<b>» ISP :</b> ${ISP}
+<b>» Domain :</b> ${domain}
+<b>» Region :</b> ${CITY}
+<b>» User :</b> ${Login}
+<b>» Aktif :</b> ${masaaktif} Hari
+<b>» Limit IP :</b> ${iplimit} Devices
+<b>» Dibuat   :</b> ${tnggl}
+<b>» Berakhir :</b> ${expe}
+<b>-----------------------------------------</b>
+<i>Automatic Notification From Server...</i>"
+    
+    curl -s --max-time $TIME -X POST "$URL2" \
+         -d "chat_id=$CHATID2" \
+         -d "disable_web_page_preview=1" \
+         -d "parse_mode=html" \
+         --data-urlencode "text=$TEXT2" \
+         --data-urlencode 'reply_markup={"inline_keyboard":[[{"text":"📦 ORDER","url":"https://t.me/PeyxDev"},{"text":"💬 TESTIMONI","url":"https://t.me/pxstoree/198"}]]}' >/dev/null
+    
+    clear
+    
+    # Display result
+    echo -e "\n${GREEN}✅ SSH Account Created Successfully!${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    echo -e "${WHITE}     ACCOUNT DETAILS${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    echo -e "${CYAN}Username         ${WHITE}: ${GREEN}$Login${NC}"
+    echo -e "${CYAN}Password         ${WHITE}: ${GREEN}$Pass${NC}"
+    echo -e "${CYAN}Duration         ${WHITE}: ${YELLOW}$masaaktif Days${NC}"
+    echo -e "${CYAN}IP Limit         ${WHITE}: ${YELLOW}$iplimit Device(s)${NC}"
+    echo -e "${CYAN}Domain           ${WHITE}: ${GREEN}$domain${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    
+    # Display configuration info
+    echo -e "\n${WHITE}     CONFIGURATION INFO${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    echo -e "${CYAN}SSH WebSocket    ${WHITE}: ${GREEN}$domain:80@$Login:$Pass${NC}"
+    echo -e "${CYAN}SSH SSL          ${WHITE}: ${GREEN}$domain:443@$Login:$Pass${NC}"
+    echo -e "${CYAN}SSH UDP          ${WHITE}: ${GREEN}$domain:1-65535@$Login:$Pass${NC}"
+    echo -e "${CYAN}OVPN Config      ${WHITE}: ${GREEN}https://$domain:81/${NC}"
+    echo -e "${CYAN}Account File     ${WHITE}: ${GREEN}https://$domain:81/ssh-$Login.txt${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    
+    # Display payload information
+    echo -e "\n${WHITE}        PAYLOAD INFO${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    echo -e "${YELLOW}Payload WS:${NC}"
+    echo -e "${GREEN}$PAYLOADWS${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    echo -e "${YELLOW}Payload TLS:${NC}"
+    echo -e "${GREEN}$PAYLOADTLS${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    echo -e "${YELLOW}Payload Enhanced:${NC}"
+    echo -e "${GREEN}$PAYLOADHANCED${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    
+    # Display expiry info
+    echo -e "\n${WHITE}        EXPIRY INFO${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    echo -e "${CYAN}Created          ${WHITE}: ${GREEN}$tnggl${NC}"
+    echo -e "${CYAN}Expires          ${WHITE}: ${YELLOW}$expe${NC}"
+    echo -e "${CYAN}Duration         ${WHITE}: ${YELLOW}$masaaktif Days${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    
+    # Display monitoring info (sembunyikan dari user)
+    echo -e "\n${GREEN}📢 Notifications sent to Telegram!${NC}"
+    echo -e "${YELLOW}🔔 Monitoring: IP Limit & Expiry notifications ACTIVE${NC}"
+    
+    echo -e "\n${BLUE}------------------------------${NC}"
+    echo -e "${PURPLE}        Script By${NC}"
+    echo -e "${YELLOW}         $nama${NC}"
+    echo -e "${BLUE}------------------------------${NC}"
+    
+    # Wait for user input
+    echo -e "\n${CYAN}Press Enter to continue...${NC}"
+    read -n 1 -s
+}
+
+# Main execution
+Create_SSH_Account

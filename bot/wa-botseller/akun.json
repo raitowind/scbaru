@@ -1,0 +1,18 @@
+{
+  "142692034043953": [
+    {
+      "username": "trial734908",
+      "password": "trial734908",
+      "uuid": "trial734908",
+      "expired": "5 Mei 2026, 18.12",
+      "iplimit": 1,
+      "duration_minutes": 30,
+      "domain": "cloud.peyx.site",
+      "serviceType": "vless",
+      "serverName": "ID NEVACLOUD",
+      "isTrial": true,
+      "createdAt": "2026-05-05T10:42:16.379Z",
+      "status": "active"
+    }
+  ]
+}

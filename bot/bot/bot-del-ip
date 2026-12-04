@@ -1,0 +1,93 @@
+#!/bin/bash
+export HOME=/root
+export TERM=xterm
+NC='\e[0m'
+
+# Ambil tanggal dari server Google
+dateFromServer=$(curl -v --insecure --silent https://google.com/ 2>&1 | grep Date | sed -e 's/< Date: //')
+biji=$(date +"%Y-%m-%d" -d "$dateFromServer")
+ipsaya=$(curl -sS ipv4.icanhazip.com)
+date_list=$(date +"%Y-%m-%d" -d "$dateFromServer")
+
+# Arahkan ke raw GitHub kamu
+data_ip="https://raw.githubusercontent.com/peyxdev/izinsc/main/ipx"
+
+# Fungsi cek izin
+checking_sc() {
+  useexp=$(wget -qO- $data_ip | grep $ipsaya | awk '{print $3}')
+  if [[ $date_list < $useexp ]]; then
+    echo -ne
+  else
+    echo -e "\033[1;93m────────────────────────────────────────────\033[0m"
+    echo -e "\033[42m      VPS ANDA BELUM TERDAFTAR / EXPIRED       \033[0m"
+    echo -e "\033[1;93m────────────────────────────────────────────\033[0m"
+    echo -e ""
+    echo -e " VPS: $ipsaya \033[0;33mDitolak Akses${NC}"
+    echo -e " Silahkan hubungi admin untuk perpanjang izin"
+    echo -e ""
+    echo -e " Telegram : t.me/PeyxDev"
+    echo -e " WhatsApp : wa.me/6283151636921"
+    echo -e "\033[1;93m────────────────────────────────────────────\033[0m"
+    exit 0
+  fi
+}
+checking_sc
+
+# Repo raw ke GitHub kamu
+Repo1="https://raw.githubusercontent.com/raitowind/scbaru/main/"
+export MYIP=$(curl -sS ipv4.icanhazip.com/)
+
+# Folder kerja
+mkdir -p /etc/sewasc
+
+# Repo git kamu
+REPO="https://github.com/raitowind/scbaru.git"
+
+# =============================
+# TOKEN, EMAIL & USER DIHARDCODE
+# =============================
+TOKEN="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"
+EMAIL="peyxdev@gmail.com"
+USER="PeyxDev"
+
+today=$(date -d "0 days" +"%Y-%m-%d")
+
+# Ambil parameter dari perintah hapusip
+ip="$1"
+
+git clone ${REPO} /root/ipvps/ &> /dev/null
+CLIENT_EXISTS=$(grep -w $ip /root/ipvps/ipx | wc -l)
+if [[ ${CLIENT_EXISTS} != '1' ]]; then
+  echo "IP tidak ditemukan!"
+  rm -rf /root/ipvps
+  exit 0
+fi
+
+# Ambil nama & exp lama
+name=$(grep -w $ip /root/ipvps/ipx | awk '{print $2}')
+exp=$(grep -w $ip /root/ipvps/ipx | awk '{print $3}')
+
+# Hapus IP dari file izin
+sed -i "/$ip/d" /root/ipvps/ipx
+sed -i "/$ip/d" /root/ipvps/ip
+
+# Commit & push ke repo kamu
+cd /root/ipvps
+git config --global user.email "${EMAIL}"
+git config --global user.name "${USER}"
+rm -rf .git &> /dev/null
+git init &> /dev/null
+git add . &> /dev/null
+git commit -m "Removed IP $ip" &> /dev/null
+git branch -M main &> /dev/null
+git remote add origin https://github.com/raitowind/scbaru.git
+git push -f https://${TOKEN}@github.com/raitowind/scbaru.git main &> /dev/null
+rm -rf /root/ipvps
+
+echo -e "━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo -e "🗑️ IP VPS SUCCES DIHAPUS "
+echo -e "━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo -e " NAME AUTHOR : $name"
+echo -e " LAST EXPIRY DATE : $exp"
+echo -e " IP REMOVED  : $ip"
+echo -e "━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

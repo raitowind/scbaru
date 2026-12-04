@@ -1,0 +1,238 @@
+#!/bin/bash
+
+# Color Definitions
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+WHITE='\033[1;37m'
+NC='\033[0m'
+BOLD='\033[1m'
+
+# Bot configuration
+KEY=$(grep -E "^#bot# " "/etc/bot/.bot.db" 2>/dev/null | head -n1 | cut -d ' ' -f 2 || echo "")
+CHATIDS=$(grep -E "^#bot# " "/etc/bot/.bot.db" 2>/dev/null | cut -d ' ' -f 3 || echo "")
+TIME="10"
+URL="https://api.telegram.org/bot$KEY/sendMessage"
+
+# Transaction bot
+CHATID2=$(grep -E "^#bottrx# " "/etc/bottrx/.bottrx.db" 2>/dev/null | cut -d ' ' -f 3 || echo "")
+KEY2=$(grep -E "^#bottrx# " "/etc/bottrx/.bottrx.db" 2>/dev/null | cut -d ' ' -f 2 || echo "")
+URL2="https://api.telegram.org/bot$KEY2/sendMessage"
+
+# Animation Characters
+SPINNER=("⣷" "⣯" "⣟" "⡿" "⢿" "⣻" "⣽" "⣾")
+
+nama=$(cat /etc/xray/username)
+
+# Spinner function
+spinner() {
+    local pid=$!
+    local delay=0.1
+    local i=0
+    while kill -0 $pid 2>/dev/null; do
+        printf "\r${BLUE}┌─────────────────────────────────────────────────┐${NC}\n"
+        printf "\r${BLUE}│${YELLOW}           ${SPINNER[$i]} PROCESSING RENEWAL${BLUE}${NC}\n"
+        printf "\r${BLUE}└─────────────────────────────────────────────────┘${NC}"
+        i=$(( (i+1) % ${#SPINNER[@]} ))
+        sleep $delay
+    done
+    printf "\r\033[K"
+}
+
+clear
+echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+echo -e "${BLUE}│${YELLOW}        ╔═══════════════════════════╗${BLUE}            │${NC}"
+echo -e "${BLUE}│${YELLOW}        ║     🔄 RENEW VLESS        ║${BLUE}            │${NC}"
+echo -e "${BLUE}│${YELLOW}        ╚═══════════════════════════╝${BLUE}            │${NC}"
+echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+echo
+
+# Count unique Vless users
+NUMBER_OF_CLIENTS=$(grep -E "^#& " "/etc/xray/config.json" | cut -d ' ' -f 2-3 | sort | uniq | awk '{if (NF>=2) print}' | wc -l)
+
+if [[ ${NUMBER_OF_CLIENTS} == '0' ]]; then
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${RED}            NO VLESS CLIENTS FOUND${BLUE}${NC}"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+    echo -e "${CYAN}Press any key to back on menu${NC}"
+    read -n 1 -s
+    menu
+fi
+
+echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+echo -e "${BLUE}│${WHITE}             📊 VLESS ACCOUNT LIST${BLUE}               │${NC}"
+echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+echo -e "${BLUE}│${WHITE}  USERNAME         EXP DATE         STATUS${BLUE}       │${NC}"
+echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+
+# Display Vless users without duplicates
+grep -E "^#& " "/etc/xray/config.json" | cut -d ' ' -f 2-3 | sort | uniq | while read line; do
+    if [ ! -z "$line" ]; then
+        username=$(echo "$line" | awk '{print $1}')
+        exp_date=$(echo "$line" | awk '{print $2}')
+        if [ ! -z "$username" ] && [ ! -z "$exp_date" ]; then
+            printf "${BLUE}│${WHITE}  %-15s %-15s ${GREEN}%-10s${WHITE}     ${BLUE}│${NC}\n" "$username" "$exp_date" "ACTIVE"
+        fi
+    fi
+done
+
+echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+printf "${BLUE}│${WHITE} %-16s: ${GREEN}%-26s${BLUE}    │${NC}\n" "Total Accounts" "$NUMBER_OF_CLIENTS users"
+echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+echo
+
+echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+echo -e "${BLUE}│${WHITE}            🔄 RENEW VLESS ACCOUNT${BLUE}${NC}"
+echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+echo
+read -p "   Username : " user
+
+if [ -z $user ]; then
+    menu
+else
+    # Get old expiry date before renewal
+    OLD_EXPIRE=$(grep -wE "^#& $user" "/etc/xray/config.json" | cut -d ' ' -f 3 | sort | uniq)
+    
+    # Get existing quota and IP limit from database
+    EXISTING_QUOTA=$(cat /etc/vless/.vless.db 2>/dev/null | grep "^###" | grep -w "$user" | awk '{print $4}')
+    EXISTING_IPLIMIT=$(cat /etc/vless/.vless.db 2>/dev/null | grep "^###" | grep -w "$user" | awk '{print $5}')
+    
+    rm -f /etc/kyt/limit/vless/ip/${user}
+    rm -f /etc/vless/$user
+
+    echo
+    read -p "   Expired (days) : " masaaktif
+    read -p "   Quota (GB)     : " Quota
+    read -p "   Limit IP       : " iplim
+    
+    # Use existing values if input is empty
+    if [[ -z "$Quota" ]]; then
+        Quota="$EXISTING_QUOTA"
+    fi
+    if [[ -z "$iplim" ]]; then
+        iplim="$EXISTING_IPLIMIT"
+    fi
+    if [[ -z "$Quota" ]]; then
+        Quota="0"
+    fi
+    if [[ -z "$iplim" ]]; then
+        iplim="0"
+    fi
+    
+    # Calculate new expiration date (MAJU dari Exp Lama)
+    if [[ "$OLD_EXPIRE" == "never" ]] || [[ -z "$OLD_EXPIRE" ]]; then
+        NEW_EXPIRE=$(date -d "$masaaktif days" +"%Y-%m-%d")
+    else
+        NEW_EXPIRE=$(date -d "$OLD_EXPIRE + $masaaktif days" +"%Y-%m-%d")
+    fi
+    
+    clear
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${YELLOW}           ⏳ PROCESSING RENEWAL${BLUE}${NC}"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+    
+    # Start the renewal process in background
+    (
+    mkdir -p /etc/kyt/limit/vless/ip
+    echo ${iplim} > /etc/kyt/limit/vless/ip/${user}
+    
+    if [ ! -e /etc/vless/ ]; then
+        mkdir -p /etc/vless/
+    fi
+
+    c=$(echo "${Quota}" | sed 's/[^0-9]*//g')
+    d=$((${c} * 1024 * 1024 * 1024))
+
+    if [[ ${c} != "0" ]]; then
+        echo "${d}" >/etc/vless/${user}
+    fi
+    
+    sed -i "/#& $user/c\#& $user $NEW_EXPIRE" /etc/xray/config.json
+    sed -i "/#& $user/c\#& $user $NEW_EXPIRE" /root/akun/vless/.vless.conf 2>/dev/null
+    systemctl restart xray > /dev/null 2>&1
+    
+    # Update database
+    sed -i "/### $user/c\### $user $NEW_EXPIRE $Quota $iplim" /etc/vless/.vless.db 2>/dev/null
+    ) &
+    
+    # Show spinner while processing
+    spinner $!
+    
+    # Format display date
+    NEW_EXPIRE_DISPLAY=$(date -d "$NEW_EXPIRE" '+%d %b %Y')
+    OLD_EXPIRE_DISPLAY=$(date -d "$OLD_EXPIRE" '+%d %b %Y' 2>/dev/null)
+    if [[ -z "$OLD_EXPIRE" ]] || [[ "$OLD_EXPIRE" == "never" ]]; then
+        OLD_EXPIRE_DISPLAY="never"
+    fi
+    
+    # Send notification to Telegram
+    TEXT="
+<code>------------------------------</code>
+<b>🔄 RENEW VLESS ACCOUNT</b>
+<code>------------------------------</code>
+<code>Username    : $user</code>
+<code>Limit IP    : $iplim Device</code>
+<code>Quota       : $Quota GB</code>
+<code>------------------------------</code>
+<code>Exp Lama : $OLD_EXPIRE_DISPLAY</code>
+<code>Exp Baru : $NEW_EXPIRE_DISPLAY</code>
+<code>------------------------------</code>"
+
+    # Send to all chat IDs
+    for CHATID in $CHATIDS; do
+        curl -s --max-time "$TIME" \
+            -d "chat_id=$CHATID&disable_web_page_preview=1&text=$TEXT&parse_mode=html" \
+            "$URL" >/dev/null
+    done
+
+    # Transaction notification
+    TEXT2="
+<b>-----------------------------------------</b>
+   <b>🔄 RENEW VLESS ACCOUNT</b>
+<b>-----------------------------------------</b>
+<b>Status : BERHASIL ✅</b>
+<b>User : ${user}</b>
+<b>Limit IP : ${iplim} Device</b>
+<b>Quota : ${Quota} GB</b>
+<b>Extend : ${masaaktif} Hari</b>
+<b>Exp Lama : ${OLD_EXPIRE_DISPLAY}</b>
+<b>Exp Baru : ${NEW_EXPIRE_DISPLAY}</b>
+<b>-----------------------------------------</b>
+<i>Automatic Notification From Server...</i>"
+    
+    curl -s --max-time $TIME -X POST "$URL2" \
+         -d "chat_id=$CHATID2" \
+         -d "disable_web_page_preview=1" \
+         -d "parse_mode=html" \
+         --data-urlencode "text=$TEXT2" >/dev/null
+    
+    clear
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${GREEN}        ╔═══════════════════════════╗${BLUE}            │${NC}"
+    echo -e "${BLUE}│${GREEN}        ║   ✅ RENEW SUCCESSFUL     ║${BLUE}            │${NC}"
+    echo -e "${BLUE}│${GREEN}        ║       VLESS ACCOUNT       ║${BLUE}            │${NC}"
+    echo -e "${BLUE}│${GREEN}        ╚═══════════════════════════╝${BLUE}            │${NC}"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${WHITE}   Client Name : ${GREEN}$user${BLUE}${NC}"
+    echo -e "${BLUE}│${WHITE}   Limit IP    : ${GREEN}$iplim${BLUE}${NC}"
+    echo -e "${BLUE}│${WHITE}   Quota       : ${GREEN}$Quota GB${BLUE}${NC}"
+    echo -e "${BLUE}│${WHITE}   Expired On  : ${GREEN}$NEW_EXPIRE_DISPLAY${BLUE}${NC}"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${PURPLE}          Terimakasih Telah Menggunakan${BLUE}          │${NC}"
+    echo -e "${BLUE}│${PURPLE}                  Script Credit${BLUE}                  │${NC}"
+    echo -e "${BLUE}│${PURPLE}                     $nama${BLUE}                     │${NC}"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+    echo -e "${CYAN}Press any key to back on menu${NC}"
+    read -n 1 -s
+    menu
+fi

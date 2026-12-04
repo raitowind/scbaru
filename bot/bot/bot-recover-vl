@@ -1,0 +1,298 @@
+#!/bin/bash
+
+# Fungsi untuk membersihkan layar
+clear_screen() {
+    clear
+}
+
+# Warna untuk output
+yellow="\033[0;33m"
+ungu="\033[0;35m"
+Red="\033[91;1m"
+Xark="\033[0m"
+BlueCyan="\033[5;36m"
+WhiteBe="\033[5;37m"
+GreenBe="\033[5;32m"
+YellowBe="\033[5;33m"
+BlueBe="\033[5;34m"
+
+# Getting
+MYIP=$(curl -sS ipv4.icanhazip.com)
+ISP=$(cat /etc/xray/isp 2>/dev/null || echo "-")
+CITY=$(cat /etc/xray/city 2>/dev/null || echo "-")
+domain=$(cat /etc/xray/domain 2>/dev/null || echo "example.com")
+nama=$(cat /etc/xray/username 2>/dev/null || echo "XrayVPN")
+
+# Default masaaktif (jika tidak di-set)
+masaaktif=${masaaktif:-30}
+
+#Tanggal Expired
+tgl=$(date -d "$masaaktif days" +"%d")
+bln=$(date -d "$masaaktif days" +"%b")
+thn=$(date -d "$masaaktif days" +"%Y")
+expe="$tgl $bln, $thn"
+tgl2=$(date +"%d")
+bln2=$(date +"%b")
+thn2=$(date +"%Y")
+tnggl="$tgl2 $bln2, $thn2"
+exp=$(date -d "$masaaktif days" +"%Y-%m-%d")
+
+# Mendapatkan konfigurasi bot
+get_bot_config() {
+    if [ -f "/etc/bot/.bot.db" ]; then
+        CHATID=$(grep -E "^#bot# " "/etc/bot/.bot.db" | awk '{print $3}')
+        KEY=$(grep -E "^#bot# " "/etc/bot/.bot.db" | awk '{print $2}')
+        echo -e "${GreenBe}Bot Config: KEY=$KEY, CHATID=$CHATID${Xark}"
+    else
+        CHATID=""
+        KEY=""
+        echo -e "${Red}File bot config tidak ditemukan!${Xark}"
+    fi
+    export TIME="10"
+    export URL="https://api.telegram.org/bot$KEY/sendMessage"
+}
+
+# Garis pemisah
+baris_panjang() {
+    echo -e "${BlueCyan} ——————————————————————————————————— ${Xark}"
+}
+
+# Banner
+Peyx_Banner() {
+    clear_screen
+    baris_panjang
+    echo -e "${ungu}           $nama      ${Xark}"
+    baris_panjang
+}
+
+# Credit script
+Sc_Credit() {
+    sleep 1
+    baris_panjang
+    echo -e "${ungu}  Terimakasih Telah Menggunakan ${Xark}"
+    echo -e "${ungu}          Script Credit ${Xark}"
+    echo -e "${ungu}          $nama ${Xark}"
+    baris_panjang
+    echo ""
+    read -rp "Press any key to continue..."
+}
+
+# Daftar member VLESS
+Daftar_Member_Vless() {
+    baris_panjang
+    echo ""
+    if [ -f "/etc/xray/config.json" ]; then
+        grep -E "^#& " "/etc/xray/config.json" | awk '{print $2,$3}' | column -t | sort | uniq | lolcat
+    else
+        echo "File config.json tidak ditemukan!"
+    fi
+    echo ""
+    baris_panjang
+    echo ""
+}
+
+# Test bot connection
+test_bot_connection() {
+    echo -e "${YellowBe}Testing koneksi bot...${Xark}"
+    
+    if [ -z "$KEY" ] || [ -z "$CHATID" ]; then
+        echo -e "${Red}ERROR: Token bot atau Chat ID kosong!${Xark}"
+        return 1
+    fi
+    
+    # Test getMe endpoint
+    response=$(curl -s "https://api.telegram.org/bot$KEY/getMe")
+    if echo "$response" | grep -q '"ok":true'; then
+        echo -e "${GreenBe}✓ Bot token valid${Xark}"
+        bot_name=$(echo "$response" | grep -o '"username":"[^"]*' | cut -d'"' -f4)
+        echo -e "${GreenBe}✓ Bot username: @$bot_name${Xark}"
+        return 0
+    else
+        echo -e "${Red}✗ Bot token tidak valid${Xark}"
+        echo -e "Response: $response"
+        return 1
+    fi
+}
+
+# Cek konfigurasi VLESS
+Cek_Config_Vless() {
+    read -rp "Input Username : " user
+    if [ -z "$user" ]; then
+        echo -e "User Tidak Ditemukan!!!"
+        read -n 1 -s -r -p "Enter Back To Menu"
+        return 1
+    fi
+
+    # Variabel konfigurasi
+    iplimit=$(cat /etc/kyt/limit/vless/ip/"$user" 2>/dev/null || echo "∞")
+    Quota1=$(cat /etc/vless/"$user" 2>/dev/null || echo 0)
+    Quota=$((Quota1 / 1024 / 1024 / 1024))
+    
+    # Cari UUID yang sesuai dengan user
+    uuid=$(grep -A4 "^{\"password\": \"[^\"]*\",\"email\": \"$user\"" /etc/xray/config.json 2>/dev/null | grep '"id"' | cut -d'"' -f4)
+    
+    if [ -z "$uuid" ]; then
+        # Fallback: ambil UUID pertama
+        uuid=$(grep -Po '"id":\s*"\K[^"]+' /etc/xray/config.json | head -n 1)
+    fi
+    
+    # Cari expiry dari config
+    exp=$(grep -E "^#& " "/etc/xray/config.json" | grep -w "$user" | awk '{print $3}' | head -1)
+    
+    if [ -z "$exp" ]; then
+        exp="$expe"
+    fi
+
+    if [ -z "$uuid" ]; then
+        echo "User $user tidak ditemukan di config.json!"
+        return 1
+    fi
+
+    # Generate link VLESS
+    vlesslink1="vless://${uuid}@${domain}:443?path=/vless&security=tls&encryption=none&type=ws#${user}"
+    vlesslink2="vless://${uuid}@${domain}:80?path=/vless&encryption=none&type=ws#${user}"
+    vlesslink3="vless://${uuid}@${domain}:443?mode=gun&security=tls&encryption=none&type=grpc&serviceName=vless-grpc&sni=${domain}#${user}"
+
+    # export supaya bisa dipakai fungsi lain
+    export user uuid Quota iplimit exp vlesslink1 vlesslink2 vlesslink3
+    return 0
+}
+
+# Kirim notifikasi Telegram dengan metode yang lebih reliable
+send_telegram_notification() {
+    echo -e "${YellowBe}Mengirim notifikasi ke Telegram...${Xark}"
+    
+    # Test koneksi bot dulu
+    if ! test_bot_connection; then
+        echo -e "${Red}Gagal mengirim notifikasi: Bot tidak terkoneksi${Xark}"
+        return 1
+    fi
+    
+    # Buat file temporary untuk text
+    local temp_file=$(mktemp)
+    
+    # Format pesan
+    cat > "$temp_file" << EOF
+<b>------------------------------</b>    
+<b> Peyx Tunneling Script</b>
+<b>------------------------------</b>
+<b>      XRAY/VLESS</b>
+<b>------------------------------</b>
+<code>Remarks   : ${user}
+Domain    : ${domain}
+Quota     : ${Quota} GB
+Limit IP  : ${iplimit} Devices
+Port TLS  : 400-900
+Port NTLS : 80, 8080, 8081-9999
+id        : ${uuid}
+alterId   : 0
+Security  : auto
+network   : ws or grpc
+Path      : /Multi-Path
+Dynamic   : https://bugmu.com/path
+Name      : vless-grpc</code>
+<b>------------------------------</b>
+<b>Link TLS</b>
+<b>------------------------------</b>
+<code>${vlesslink1}</code>
+<b>------------------------------</b>
+<b>Link none TLS</b>
+<b>------------------------------</b>
+<code>${vlesslink2}</code>
+<b>------------------------------</b>
+<b>Link GRPC</b>
+<b>------------------------------</b>
+<code>${vlesslink3}</code>
+<b>------------------------------</b>
+<b>Format OpenClash :</b> https://${domain}:81/vless-$user.txt
+<b>------------------------------</b>
+EOF
+
+    # Kirim menggunakan form-data (lebih reliable)
+    response=$(curl -s -w "\n%{http_code}" -X POST \
+        -F "chat_id=$CHATID" \
+        -F "parse_mode=HTML" \
+        -F "disable_web_page_preview=true" \
+        -F "text=<$temp_file" \
+        "https://api.telegram.org/bot$KEY/sendMessage")
+    
+    # Hapus file temporary
+    rm -f "$temp_file"
+    
+    # Extract HTTP status code
+    http_code=$(echo "$response" | tail -n1)
+    response_body=$(echo "$response" | head -n-1)
+    
+    echo -e "${YellowBe}Response HTTP Code: $http_code${Xark}"
+    
+    if [ "$http_code" = "200" ]; then
+        echo -e "${GreenBe}✓ Notifikasi berhasil dikirim!${Xark}"
+        return 0
+    else
+        echo -e "${Red}✗ Gagal mengirim notifikasi${Xark}"
+        echo -e "Error: $response_body"
+        return 1
+    fi
+}
+
+# Detail akun
+Details_Account() {
+    baris_panjang
+    echo -e "\033[37m VLESS XRAY \033[0m"
+    baris_panjang
+    echo -e ""
+    echo -e "\033[37m Remarks     : ${user} "
+    echo -e "\033[37m Domain      : ${domain}"
+    echo -e "\033[37m User Quota  : ${Quota} GB"
+    echo -e "\033[37m Limit IP    : ${iplimit} Devices"
+    echo -e "\033[37m Port TLS    : 443-900"
+    echo -e "\033[37m Port WS     : 80,8880,8080"
+    echo -e "\033[37m User ID     : ${uuid}"
+    echo -e "\033[37m Locations   : $CITY"
+    echo -e "\033[37m ISP         : $ISP"
+    echo -e "\033[37m Encryption  : none"
+    echo -e "\033[37m Path TLS    : /vless "
+    echo -e "\033[37m ServiceName : vless-grpc"
+    baris_panjang
+}
+
+# Link JSON
+Link_Json() {
+    baris_panjang
+    echo -e "\033[37m Link TLS    : ${vlesslink1}"
+    baris_panjang
+    echo -e "\033[37m Link NTLS   : ${vlesslink2}"
+    baris_panjang
+    echo -e "\033[37m Link GRPC   : ${vlesslink3}"
+    baris_panjang
+    echo -e "\033[37m OpenClash   : https://${domain}:81/vless-${user}.txt"
+    baris_panjang
+}
+
+# Detail expiry
+Details_Expiry() {
+    baris_panjang
+    echo -e "\033[33m Expiry     : $exp \033[0m "
+    baris_panjang
+}
+
+# Main program
+main() {
+    get_bot_config
+    Peyx_Banner
+    echo "     "
+    Daftar_Member_Vless
+    echo "     "
+    Cek_Config_Vless
+    if [ $? -eq 0 ]; then
+        clear_screen
+        send_telegram_notification
+        Details_Account
+        Link_Json
+        Details_Expiry
+        Sc_Credit
+    fi
+}
+
+# Jalankan program utama
+main

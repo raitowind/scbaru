@@ -1,0 +1,188 @@
+#!/bin/bash
+
+# Color Definitions (DISAMAKAN DENGAN SCRIPT LOCK)
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+WHITE='\033[1;37m'
+BG_BLUE='\033[44;1m'
+BG_GREEN='\033[42;1m'
+BG_RED='\033[41;1m'
+NC='\033[0m'
+BOLD='\033[1m'
+
+# Animation Characters (DISAMAKAN)
+SPINNER=("⣷" "⣯" "⣟" "⡿" "⢿" "⣻" "⣽" "⣾")
+
+# Loading animation (DISAMAKAN)
+show_loading() {
+    local text=$1
+    echo -ne "${CYAN}${text} ${NC}"
+    for i in {1..3}; do
+        for char in "${SPINNER[@]}"; do
+            echo -ne "\r${CYAN}${text} $char ${NC}"
+            sleep 0.1
+        done
+    done
+    echo -ne "\r${GREEN}${text} ✓ ${NC}"
+    echo
+}
+
+# Function to display header (DISAMAKAN)
+display_header() {
+    clear
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${YELLOW}        ╔═══════════════════════════╗${BLUE}            │${NC}"
+    echo -e "${BLUE}│${YELLOW}        ║  🔓 UNLOCK VMESS ACCOUNT  ║${BLUE}            │${NC}"
+    echo -e "${BLUE}│${YELLOW}        ╚═══════════════════════════╝${BLUE}            │${NC}"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+}
+
+# ==========================================
+# FUNGSI ASLI TIDAK DIUBAH
+dateFromServer=$(curl -v --insecure --silent https://google.com/ 2>&1 | grep Date | sed -e 's/< Date: //')
+biji=`date +"%Y-%m-%d" -d "$dateFromServer"`
+nama=$(cat /etc/xray/username)
+
+# FUNGSI ASLI TIDAK DIUBAH
+function send_log(){
+CHATID=$(grep -E "^#bot# " "/etc/bot/.bot.db" | cut -d ' ' -f 3)
+KEY=$(grep -E "^#bot# " "/etc/bot/.bot.db" | cut -d ' ' -f 2)
+TIME="10"
+URL="https://api.telegram.org/bot$KEY/sendMessage"
+TEXT="
+<code>────────────────────
+<b>⚠️ NOTIFICATIONS UNLOCK XRAY ⚠️</b>
+────────────────────
+Username  : $user
+Expaired  : ${exp}
+Status    : UNLOCKED
+────────────────────</code>
+"
+curl -s --max-time $TIME -d "chat_id=$CHATID&disable_web_page_preview=1&text=$TEXT&parse_mode=html" $URL >/dev/null
+}
+
+function cek_lock() {
+cekcek=$(cat /etc/xray/.lock.db)
+if [[ $cekcek == "" ]]; then
+cat >/etc/xray/.lock.db <<EOF
+#vmess
+#vless
+#trojan
+EOF
+else
+echo -ne
+fi
+}
+
+cek_lock
+
+function Daftar_Account() {
+    grep -E "^### " "/etc/xray/.lock.db" | cut -d ' ' -f 2-3 | column -t | sort | uniq
+}
+
+# Main Display (DISAMAKAN DENGAN SCRIPT LOCK)
+display_header
+
+NUMBER_OF_CLIENTS=$(grep -c -E "^### " "/etc/xray/.lock.db")
+if [[ ${NUMBER_OF_CLIENTS} == '0' ]]; then
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${WHITE}              ⚠️ NO ACCOUNTS LOCKED${BLUE}              │${NC}"
+    echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+    echo -e "${BLUE}│${WHITE}        No VMess accounts available to unlock${BLUE}    │${NC}"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+    echo -e "${CYAN}Press Enter to continue...${NC}"
+    read -n 1 -s -r
+    exit 1
+fi
+
+echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+echo -e "${BLUE}│${WHITE}              🔓 LOCKED VMESS ACCOUNTS${BLUE}           │${NC}"
+echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+echo -e "${BLUE}│${WHITE}  USERNAME         EXP DATE         STATUS${BLUE}       │${NC}"
+echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+
+# COUNTER UNTUK MENGHITUNG AKUN YANG DITAMPILKAN
+DISPLAYED_COUNT=0
+
+# FUNGSI YANG DIPERBAIKI - MENGGUNAKAN sort | uniq
+while IFS= read -r line; do
+    username=$(echo "$line" | awk '{print $1}')
+    exp_date=$(echo "$line" | awk '{print $2}')
+    
+    # Status selalu LOCKED karena ini daftar akun terkunci
+    status="${RED}LOCKED${NC}"
+    
+    # Gunakan printf dengan format yang benar untuk warna
+    printf "${BLUE}│${WHITE}  %-15s %-15s " "$username" "$exp_date"
+    echo -e "${status}${BLUE}         │${NC}"
+    
+    ((DISPLAYED_COUNT++))
+    
+done < <(Daftar_Account)
+
+echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+
+# TAMPILKAN INFORMASI YANG AKURAT
+printf "${BLUE}│${WHITE} %-16s: ${RED}%-26s${BLUE}    │${NC}\n" "Locked Accounts" "$DISPLAYED_COUNT users"
+
+echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+echo
+
+# FUNGSI INPUT (DISAMAKAN DENGAN SCRIPT LOCK)
+read -rp " Input Username    : " user
+
+if [ -z $user ]; then
+    exit 1
+else
+    show_loading "Unlocking VMess account $user"
+    
+    # FUNGSI PROSES UNLOCK YANG DIPERBAIKI
+    uuid=$(grep -E "^###" "/etc/xray/.lock.db" | grep -w "${user}" | cut -d " " -f 4)
+    exp=$(grep -E "^###" "/etc/xray/.lock.db" | grep -w "${user}" | cut -d " " -f 3)
+    
+    if [ -z "$uuid" ]; then
+        display_header
+        echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+        echo -e "${BLUE}│${WHITE}           ⚠️ ACCOUNT NOT IN LOCKED LIST${BLUE}        │${NC}"
+        echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+        printf "${BLUE}│${WHITE} %-12s: ${CYAN}%-30s${BLUE}    │${NC}\n" "Username" "$user"
+        printf "${BLUE}│${WHITE} %-12s: ${GREEN}%-30s${BLUE}    │${NC}\n" "Status" "Already UNLOCKED or not found"
+        echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+        echo
+        echo -e "${CYAN}Press Enter to continue...${NC}"
+        read -n 1 -s
+    else
+        # Unlock account - pindahkan dari lock.db ke config.json
+        sed -i '/#vmess$/a\### '"$user $exp"'\
+},{"id": "'""$uuid""'","alterId": '"0"',"email": "'""$user""'"' /etc/xray/config.json
+        sed -i '/#vmessgrpc$/a\### '"$user $exp"'\
+},{"id": "'""$uuid""'","alterId": '"0"',"email": "'""$user""'"' /etc/xray/config.json
+        sed -i "/^### $user $exp $uuid/d" /etc/xray/.lock.db
+        systemctl restart xray > /dev/null 2>&1
+        
+        # TAMPILAN HASIL DENGAN FORMAT BARU (DISAMAKAN)
+        display_header
+        echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+        echo -e "${BLUE}│${WHITE}             ✅ ACCOUNT UNLOCKED${BLUE}                 │${NC}"
+        echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+        printf "${BLUE}│${WHITE} %-12s: ${CYAN}%-30s${BLUE}    │${NC}\n" "Username" "$user"
+        printf "${BLUE}│${WHITE} %-12s: ${CYAN}%-30s${BLUE}    │${NC}\n" "Expired" "$exp"
+        printf "${BLUE}│${WHITE} %-12s: ${GREEN}%-30s${BLUE}    │${NC}\n" "Status" "UNLOCKED"
+        echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+        echo -e "${BLUE}│${WHITE}   VMess account has been successfully unlocked${BLUE}  │${NC}"
+        echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+        echo
+        
+        # FUNGSI KIRIM LOG TIDAK DIUBAH
+        send_log
+        
+        echo -e "${CYAN}Press Enter to continue...${NC}"
+        read -n 1 -s
+    fi  
+fi

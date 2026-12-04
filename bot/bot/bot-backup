@@ -1,0 +1,191 @@
+#!/bin/bash
+# My Telegram : https://t.me/PeyxDev
+
+# =============== WARNA ===============
+RED='\033[0;31m'
+NC='\033[0m'
+GREEN='\033[0;32m'
+CYAN='\033[0;36m'
+BLUE='\033[0;34m'
+nama=$(cat /etc/xray/username 2>/dev/null || echo "Unknown")
+
+# =============== KONFIG TELEGRAM ===============
+KEY=$(grep -E "^#bot# " "/etc/bot/.bot.db" 2>/dev/null | head -n1 | cut -d ' ' -f 2)
+CHATIDS=$(grep -E "^#bot# " "/etc/bot/.bot.db" 2>/dev/null | cut -d ' ' -f 3)
+
+# =============== KONFIG GITHUB ===============
+GITHUB_USER="p3yx"
+GITHUB_REPO="backups"
+BRANCH="main"
+TOKEN_FILE="/etc/bot/.github_token"
+
+if [[ ! -f "$TOKEN_FILE" ]]; then
+    mkdir -p /etc/bot
+    echo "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" > "$TOKEN_FILE"
+    chmod 600 "$TOKEN_FILE"
+fi
+GITHUB_TOKEN=$(cat "$TOKEN_FILE")
+
+# =============== FOLDER BACKUP ===============
+BACKUP_DIR="/root/backups"
+mkdir -p "$BACKUP_DIR"
+
+# =============== INFO VPS ===============
+IP=$(curl -sS --max-time 10 ipv4.icanhazip.com 2>/dev/null || echo "Unknown")
+domain=$(cat /etc/xray/domain 2>/dev/null || echo "N/A")
+date=$(date +"%Y-%m-%d_%H-%M-%S")
+
+# =============== PERBAIKAN: Generate ID lebih efisien ===============
+# Gunakan date + timestamp + random (lebih ringan)
+BACKUP_ID=$(date +%s)$(printf '%05d' $((RANDOM % 100000)))
+zipname="$BACKUP_DIR/$BACKUP_ID.zip"
+
+# =============== PROSES BACKUP ===============
+clear
+echo -e "${CYAN}🔄 Mohon tunggu, proses backup sedang berlangsung...${NC}"
+echo -e "${GREEN}📋 ID Backup: $BACKUP_ID${NC}"
+
+# Hapus dengan aman
+rm -rf /root/backup 2>/dev/null
+mkdir -p /root/backup/qt
+
+# Copy file dengan timeout dan error handling
+echo -e "${BLUE}📁 Mengumpulkan data konfigurasi...${NC}"
+
+# Copy file penting dengan pengecekan
+cp /etc/passwd /root/backup/ 2>/dev/null
+cp /etc/group /root/backup/ 2>/dev/null
+cp /etc/shadow /root/backup/ 2>/dev/null
+cp /etc/gshadow /root/backup/ 2>/dev/null
+cp /etc/crontab /root/backup/ 2>/dev/null
+cp /etc/vmess/.vmess.db /root/backup/ 2>/dev/null
+cp /etc/ssh/.ssh.db /root/backup/ 2>/dev/null
+cp /etc/vless/.vless.db /root/backup/ 2>/dev/null
+cp /etc/trojan/.trojan.db /root/backup/ 2>/dev/null
+cp /etc/bot/.bot.db /root/backup/ 2>/dev/null
+cp -r /etc/kyt/limit /root/backup/ 2>/dev/null
+cp -r /etc/limit /root/backup/qt/ 2>/dev/null
+cp -r /etc/vmess /root/backup/ 2>/dev/null
+cp -r /etc/trojan /root/backup/ 2>/dev/null
+cp -r /etc/vless /root/backup/ 2>/dev/null
+cp -r /etc/slowdns /root/backup/ 2>/dev/null
+cp -r /var/lib/kyt/ /root/backup/kyt 2>/dev/null
+cp -r /etc/xray /root/backup/xray 2>/dev/null
+cp -r /var/www/html/ /root/backup/html 2>/dev/null
+
+if [[ -f "/root/botsell/sellvpn.db" ]]; then
+    cp /root/botsell/sellvpn.db /root/backup/ 2>/dev/null
+fi
+
+# Buat metadata file dengan info backup
+cat > /root/backup/backup_info.txt << EOF
+BACKUP_ID=$BACKUP_ID
+IP=$IP
+DOMAIN=$domain
+DATE=$date
+TIMESTAMP=$(date +%s)
+EOF
+
+# =============== PERBAIKAN: Zip dengan priority rendah dan nice ===============
+echo -e "${BLUE}🗜️ Mengompres data (nice priority)...${NC}"
+
+# Gunakan nice untuk mengurangi beban CPU, dan ionice untuk I/O
+cd /root
+nice -n 19 ionice -c 3 zip -r -q "$zipname" backup
+if [[ $? -ne 0 ]]; then
+    echo -e "${RED}❌ Gagal mengompres file backup${NC}"
+    rm -rf /root/backup
+    exit 1
+fi
+
+rm -rf /root/backup
+
+# =============== UPLOAD KE GITHUB ===============
+echo -e "${BLUE}⬆️ Upload ke GitHub...${NC}"
+
+# Periksa ukuran file (max 25MB untuk GitHub API)
+FILE_SIZE=$(stat -c%s "$zipname" 2>/dev/null || stat -f%z "$zipname" 2>/dev/null)
+if [[ $FILE_SIZE -gt 25000000 ]]; then
+    echo -e "${RED}❌ File terlalu besar ($(($FILE_SIZE/1024/1024))MB) untuk GitHub API (max 25MB)${NC}"
+    rm -f "$zipname"
+    exit 1
+fi
+
+UPLOAD_URL="https://api.github.com/repos/$GITHUB_USER/$GITHUB_REPO/contents/$BACKUP_ID.zip"
+CHECK_RESPONSE=$(curl -s --max-time 30 -H "Authorization: token $GITHUB_TOKEN" \
+    "https://api.github.com/repos/$GITHUB_USER/$GITHUB_REPO/contents/$BACKUP_ID.zip?ref=$BRANCH")
+
+SHA=$(echo "$CHECK_RESPONSE" | grep -o '"sha": *"[^"]*"' | cut -d'"' -f4)
+
+# Base64 encode dengan cara yang lebih efisien
+ENCODED_CONTENT=$(base64 -w 0 "$zipname" 2>/dev/null)
+
+tmpfile=$(mktemp)
+if [[ -n "$SHA" ]]; then
+    cat > "$tmpfile" << EOF
+{
+    "message": "backup $date - ID: $BACKUP_ID",
+    "branch": "$BRANCH",
+    "content": "$ENCODED_CONTENT",
+    "sha": "$SHA"
+}
+EOF
+else
+    cat > "$tmpfile" << EOF
+{
+    "message": "backup $date - ID: $BACKUP_ID",
+    "branch": "$BRANCH",
+    "content": "$ENCODED_CONTENT"
+}
+EOF
+fi
+
+RESPONSE=$(curl -s --max-time 60 -X PUT -H "Authorization: token $GITHUB_TOKEN" \
+    -H "Content-Type: application/json" \
+    --data-binary "@$tmpfile" \
+    "$UPLOAD_URL")
+
+rm -f "$tmpfile"
+
+if [[ -n "$(echo "$RESPONSE" | grep '"content"')" ]]; then
+    echo -e "${GREEN}✅ Backup berhasil diupload ke GitHub${NC}"
+    echo -e "${GREEN}😎 Script by $nama${NC}"
+else
+    echo -e "${RED}❌ Upload gagal ke GitHub${NC}"
+    echo "Response: $RESPONSE" | head -c 500
+    # Lanjutkan untuk notifikasi walau upload gagal
+fi
+
+# =============== NOTIF TELEGRAM ===============
+if [[ -n "$KEY" && -n "$CHATIDS" ]]; then
+    MSG="⚠️ *BACKUP VPS SELESAI* ⚠️
+📌 *IP VPS:* \`$IP\`
+🌐 *Domain:* \`$domain\`
+📅 *Tanggal:* \`$date\`
+🔑 *ID Backup:* \`$BACKUP_ID\`
+
+*Gunakan ID di atas untuk restore data*"
+
+    for CHATID in $CHATIDS; do
+        curl -s --max-time 10 -o /dev/null -X POST "https://api.telegram.org/bot$KEY/sendMessage" \
+             -d "chat_id=$CHATID" \
+             -d "text=$MSG" \
+             -d "parse_mode=Markdown" 2>/dev/null
+    done
+fi
+
+# =============== TAMPILKAN INFO ===============
+echo -e "${CYAN}════════════════════════════════════════${NC}"
+echo -e "${GREEN}✅ BACKUP BERHASIL DIBUAT${NC}"
+echo -e "${CYAN}════════════════════════════════════════${NC}"
+echo -e "${GREEN}🔑 ID Backup: $BACKUP_ID${NC}"
+echo -e "${GREEN}📅 Tanggal: $date${NC}"
+echo -e "${GREEN}🌐 Domain: $domain${NC}"
+echo -e "${GREEN}📡 IP: $IP${NC}"
+echo -e "${CYAN}════════════════════════════════════════${NC}"
+echo -e "${GREEN}Gunakan ID di atas untuk restore data${NC}"
+echo -e "${CYAN}════════════════════════════════════════${NC}"
+
+# Hapus file zip setelah selesai
+rm -f "$zipname"
+echo -e "${GREEN}✅ Proses backup selesai${NC}"

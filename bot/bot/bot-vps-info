@@ -1,0 +1,116 @@
+#!/bin/bash
+# ====================================================
+# Author: PeyxDev
+# Description: Xray Menu Management - Telegram <code> Box
+# ====================================================
+
+# Simbol status dengan emoji
+GREEN="🟢"
+RED="🔴"
+
+# Sistem Info
+IPVPS=$(curl -s ipv4.icanhazip.com || echo "-")
+CLIENT=$(curl -sS https://raw.githubusercontent.com/peyxdev/izinsc/main/ipx | grep $IPVPS | awk '{print $2}' || echo "-")
+EXP=$(curl -sS https://raw.githubusercontent.com/peyxdev/izinsc/main/ipx | grep $IPVPS | awk '{print $3}' || echo "-")
+CITY=$(cat /etc/xray/city 2>/dev/null || echo "-")
+DOMAIN=$(cat /etc/xray/domain 2>/dev/null || echo "-")
+RAM=$(free -m | awk 'NR==2 {print $2}')
+SWAP=$(free -m | awk 'NR==4 {print $2}')
+CPU=$(awk -F: '/model name/ {name=$2} END {print name}' /proc/cpuinfo)
+CORES=$(awk -F: '/model name/ {c++} END {print c}' /proc/cpuinfo)
+FREQ=$(awk -F: '/cpu MHz/ {freq=$2} END {print freq}' /proc/cpuinfo)
+OS=$(grep PRETTY_NAME /etc/os-release | cut -d= -f2 | tr -d '"' || echo "-")
+
+# Daftar service lengkap
+services=(
+    "ssh:Open_SSH"
+    "udp-custom:UDP_Custom"
+    "dropbear:Dropbear"
+    "dropbear:Dropbear_Websocket"
+    "ws:SSH_Websocket"
+    "openvpn:OpenVPN"
+    "nginx:Nginx_Webserver"
+    "haproxy:Haproxy"
+    "server:DNS_Server"
+    "client:DNS_Client"
+    "ws:OpenVPN_Websocket"
+    "haproxy:XRAY_Vmess_TLS"
+    "haproxy:XRAY_Vmess_gRPC"
+    "haproxy:XRAY_Vmess_None_TLS"
+    "haproxy:XRAY_Vless_TLS"
+    "haproxy:XRAY_Vless_gRPC"
+    "haproxy:XRAY_Vless_None_TLS"
+    "haproxy:Trojan_gRPC"
+    "haproxy:Trojan_WS"
+    "haproxy:Shadowsocks_WS"
+    "haproxy:Shadowsocks_gRPC"
+    "netfilter-persistent:Iptables"
+    "badvpn2:Squid"
+    "badvpn1:BadVPN"
+    "rc-local:RClocal"
+    "rc-local:Autoreboot"
+)
+
+# Fungsi cek status
+get_status() {
+    local s=$1
+    if systemctl list-units --all | grep -q "$s"; then
+        local st=$(systemctl is-active "$s" 2>/dev/null)
+        [[ "$st" =~ active|running|exited ]] && echo "$GREEN ON" || echo "$RED OFF"
+    else
+        echo "N/A"
+    fi
+}
+
+# Build status map
+declare -A S
+for i in "${services[@]}"; do
+    IFS=':' read -r srv name <<< "$i"
+    S[$name]=$(get_status "$srv")
+done
+
+# Tampilkan dalam format HTML untuk Telegram
+echo "┌────────────────────────┐"
+echo "│        INFO SYSTEM      "
+echo "├────────────────────────┘"
+echo "│ Client     : $CLIENT"
+echo "│ IP         : $IPVPS"
+echo "│ City       : $CITY"
+echo "│ Domain     : $DOMAIN"
+echo "│ RAM        : $RAM MB"
+echo "│ CPU        : $CORES cores"
+echo "│ OS         : $OS"
+echo "│ Exp Script : $EXP"
+echo "│ Version    : 2.7 PeyxDev"
+echo "└────────────────────────┘"
+echo ""
+echo "┌────────────────────────┐"
+echo "│       SERVICE STATUS         "
+echo "├────────────────────────┘"
+echo "│ Open_SSH         : ${S[Open_SSH]}"
+echo "│ UDP_Custom       : ${S[UDP_Custom]}"
+echo "│ Dropbear         : ${S[Dropbear]}"
+echo "│ Dropbear_WS      : ${S[Dropbear_Websocket]}"
+echo "│ SSH_Websocket    : ${S[SSH_Websocket]}"
+echo "│ OpenVPN          : ${S[OpenVPN]}"
+echo "│ Nginx_Webserver  : ${S[Nginx_Webserver]}"
+echo "│ Haproxy          : ${S[Haproxy]}"
+echo "│ DNS_Server       : ${S[DNS_Server]}"
+echo "│ DNS_Client       : ${S[DNS_Client]}"
+echo "│ OpenVPN_WS       : ${S[OpenVPN_Websocket]}"
+echo "│ XRAY_Vmess_TLS   : ${S[XRAY_Vmess_TLS]}"
+echo "│ XRAY_Vmess_gRPC  : ${S[XRAY_Vmess_gRPC]}"
+echo "│ XRAY_Vmess_NTLS  : ${S[XRAY_Vmess_None_TLS]}"
+echo "│ XRAY_Vless_TLS   : ${S[XRAY_Vless_TLS]}"
+echo "│ XRAY_Vless_gRPC  : ${S[XRAY_Vless_gRPC]}"
+echo "│ XRAY_Vless_NTLS  : ${S[XRAY_Vless_None_TLS]}"
+echo "│ Trojan_gRPC      : ${S[Trojan_gRPC]}"
+echo "│ Trojan_WS        : ${S[Trojan_WS]}"
+echo "│ Shadowsocks_WS   : ${S[Shadowsocks_WS]}"
+echo "│ Shadowsocks_gRPC : ${S[Shadowsocks_gRPC]}"
+echo "│ Iptables         : ${S[Iptables]}"
+echo "│ Squid            : ${S[Squid]}"
+echo "│ BadVPN           : ${S[BadVPN]}"
+echo "│ RClocal          : ${S[RClocal]}"
+echo "│ Autoreboot       : ${S[Autoreboot]}"
+echo "└────────────────────────┘"

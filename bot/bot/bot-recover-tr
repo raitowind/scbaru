@@ -1,0 +1,330 @@
+#!/bin/bash
+
+# Fungsi membersihkan layar
+clear_screen() { clear; }
+
+# Warna output
+yellow="\033[0;33m"
+ungu="\033[0;35m"
+Red="\033[91;1m"
+Xark="\033[0m"
+BlueCyan="\033[5;36m"
+WhiteBe="\033[5;37m"
+GreenBe="\033[5;32m"
+YellowBe="\033[5;33m"
+BlueBe="\033[5;34m"
+
+clear
+
+# Variabel default
+: "${user:=trialtrojan}"
+
+# Info server
+IP=$(curl -sS ipv4.icanhazip.com)
+ISP=$(cat /etc/xray/isp 2>/dev/null || echo "-")
+CITY=$(cat /etc/xray/city 2>/dev/null || echo "-")
+domain=$(cat /etc/xray/domain 2>/dev/null || echo "example.com")
+nama=$(cat /etc/xray/username 2>/dev/null || echo "XrayVPN")
+
+# Ambil UUID asli dari user
+get_user_uuid() {
+    uuid=$(grep -A1 "^#! $user " /etc/xray/config.json 2>/dev/null | grep '"password"' | head -n1 | cut -d'"' -f4)
+    if [ -z "$uuid" ]; then
+        echo -e "${Red}UUID untuk user $user tidak ditemukan!${Xark}"
+        return 1
+    fi
+    return 0
+}
+
+# Ambil expiry asli dari config dan hitung masa aktif
+get_user_exp() {
+    # Ambil tanggal expiry dari config
+    exp_line=$(grep -E "^#! $user " /etc/xray/config.json 2>/dev/null)
+    if [ -n "$exp_line" ]; then
+        # Extract tanggal dari format: #! username 01 Jan, 2024
+        exp_date=$(echo "$exp_line" | awk '{$1=""; $2=""; print $0}' | sed 's/^ *//')
+        
+        # Konversi format tanggal ke YYYY-MM-DD untuk perhitungan
+        exp_day=$(echo "$exp_date" | cut -d' ' -f1)
+        exp_month=$(echo "$exp_date" | cut -d' ' -f2 | sed 's/,//')
+        exp_year=$(echo "$exp_date" | cut -d' ' -f3)
+        
+        # Convert month name to number
+        case $(echo "$exp_month" | tr '[:upper:]' '[:lower:]') in
+            jan) exp_month_num="01" ;;
+            feb) exp_month_num="02" ;;
+            mar) exp_month_num="03" ;;
+            apr) exp_month_num="04" ;;
+            may) exp_month_num="05" ;;
+            jun) exp_month_num="06" ;;
+            jul) exp_month_num="07" ;;
+            aug) exp_month_num="08" ;;
+            sep) exp_month_num="09" ;;
+            oct) exp_month_num="10" ;;
+            nov) exp_month_num="11" ;;
+            dec) exp_month_num="12" ;;
+            *) exp_month_num="01" ;;
+        esac
+        
+        exp_formatted="${exp_year}-${exp_month_num}-${exp_day}"
+    else
+        # Jika tidak ada di config, gunakan default 30 hari
+        exp_date=$(date -d "30 days" +"%d %b, %Y")
+        exp_formatted=$(date -d "30 days" +"%Y-%m-%d")
+    fi
+    
+    # Tanggal dibuat (created date) - cari dari log atau gunakan tanggal sekarang
+    created_date=$(grep -h "created.*$user" /var/log/xray/*.log 2>/dev/null | head -1 | grep -o '[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}')
+    if [ -z "$created_date" ]; then
+        created_date=$(date +"%Y-%m-%d")
+    fi
+    
+    # Hitung masa aktif dalam hari
+    created_sec=$(date -d "$created_date" +%s)
+    exp_sec=$(date -d "$exp_formatted" +%s)
+    current_sec=$(date +%s)
+    
+    # Total masa aktif
+    total_aktif=$(( (exp_sec - created_sec) / 86400 ))
+    
+    # Sisa masa aktif
+    sisa_aktif=$(( (exp_sec - current_sec) / 86400 ))
+    
+    # Format tanggal untuk display
+    tnggl=$(date -d "$created_date" +"%d %b, %Y")
+    expe="$exp_date"
+    masaaktif="$total_aktif"
+    sisa_hari="$sisa_aktif"
+    
+    echo -e "${GreenBe}Masa aktif: $total_aktif hari, Sisa: $sisa_aktif hari${Xark}"
+}
+
+# Quota & limit
+get_user_quota() {
+    Quota1=$(cat /etc/trojan/"$user" 2>/dev/null || echo 0)
+    Quota=$((Quota1 / 1024 / 1024 / 1024))
+    iplimit=$(cat /etc/kyt/limit/trojan/ip/"$user" 2>/dev/null || echo "∞")
+}
+
+# Bot config
+get_bot_config() {
+    if [ -f "/etc/bot/.bot.db" ]; then
+        CHATID=$(grep -E "^#bot# " "/etc/bot/.bot.db" | cut -d ' ' -f 3)
+        KEY=$(grep -E "^#bot# " "/etc/bot/.bot.db" | cut -d ' ' -f 2)
+        echo -e "${GreenBe}Bot Config ditemukan${Xark}"
+    else
+        CHATID=""
+        KEY=""
+        echo -e "${Red}File bot config tidak ditemukan!${Xark}"
+    fi
+}
+
+# Garis pemisah
+baris_panjang() { echo -e "${BlueCyan}———————————————————————————————————${Xark}"; }
+
+# Banner
+Peyx_Banner() {
+    clear_screen
+    baris_panjang
+    echo -e "${ungu}           $nama      ${Xark}"
+    baris_panjang
+}
+
+# Credit script
+Sc_Credit() {
+    sleep 1
+    baris_panjang
+    echo -e "${ungu}  Terimakasih Telah Menggunakan ${Xark}"
+    echo -e "${ungu}          Script Credit ${Xark}"
+    echo -e "${ungu}          $nama ${Xark}"
+    baris_panjang
+    echo ""
+    read -rp "Press any key to continue..."
+}
+
+# Daftar member Trojan
+Daftar_Member_Trojan() {
+    baris_panjang
+    echo ""
+    if [ -f "/etc/xray/config.json" ]; then
+        grep -E "^#! " "/etc/xray/config.json" | cut -d ' ' -f 2- | column -t | sort | uniq | lolcat
+    else
+        echo "File config.json tidak ditemukan!"
+    fi
+    echo ""
+    baris_panjang
+    echo ""
+}
+
+# Cek konfigurasi Trojan
+Cek_Config_Trojan() {
+    read -rp "Input Username : " user
+    if [ -z "$user" ]; then
+        echo -e "User Tidak Ditemukan!!!"
+        read -n 1 -s -r -p "Enter Back To Menu"
+        return 1
+    fi
+
+    get_user_uuid || return 1
+    get_user_exp
+    get_user_quota
+
+    # Generate link Trojan
+    trojanlink1="trojan://${uuid}@${domain}:443?mode=gun&security=tls&type=grpc&serviceName=trojan-grpc&sni=${domain}#${user}"
+    trojanlink="trojan://${uuid}@${domain}:443?path=%2Ftrojan-ws&security=tls&host=${domain}&type=ws&sni=${domain}#${user}"
+    trojanlink2="trojan://${uuid}@${domain}:80?path=%2Ftrojan-ws&security=none&host=${domain}&type=ws#${user}"
+
+    return 0
+}
+
+# Test bot connection
+test_bot_connection() {
+    echo -e "${YellowBe}Testing koneksi bot...${Xark}"
+    
+    if [ -z "$KEY" ] || [ -z "$CHATID" ]; then
+        echo -e "${Red}ERROR: Token bot atau Chat ID kosong!${Xark}"
+        return 1
+    fi
+    
+    # Test getMe endpoint
+    response=$(curl -s "https://api.telegram.org/bot$KEY/getMe")
+    if echo "$response" | grep -q '"ok":true'; then
+        echo -e "${GreenBe}✓ Bot token valid${Xark}"
+        bot_name=$(echo "$response" | grep -o '"username":"[^"]*' | cut -d'"' -f4)
+        echo -e "${GreenBe}✓ Bot username: @$bot_name${Xark}"
+        return 0
+    else
+        echo -e "${Red}✗ Bot token tidak valid${Xark}"
+        echo -e "Response: $response"
+        return 1
+    fi
+}
+
+# Kirim notifikasi Telegram dengan data akun asli
+send_telegram_notification() {
+    echo -e "${YellowBe}Mengirim notifikasi ke Telegram...${Xark}"
+    
+    # Test koneksi bot dulu
+    if ! test_bot_connection; then
+        echo -e "${Red}Gagal mengirim notifikasi: Bot tidak terkoneksi${Xark}"
+        return 1
+    fi
+    
+    # Buat file temporary untuk text
+    local temp_file=$(mktemp)
+    
+    # Format pesan sesuai aslinya dengan data AKTUAL
+    cat > "$temp_file" << EOF
+<b>-----------------------------------------</b>    
+<b> Peyx Tunneling Script</b>
+<b>-----------------------------------------</b>
+<b>           XRAY / TROJAN</b>
+<b>-----------------------------------------</b>
+<code>Remarks   : ${user}
+Domain    : ${domain}
+Quota     : ${Quota} GB
+Limit IP  : ${iplimit} Devices
+Port TLS  : 400-900
+Port NTLS : 80, 8080, 8081-9999
+id        : ${uuid}
+alterId   : 0
+Security  : auto
+Network   : ws / grpc
+Path      : /Multi-Path
+Dynamic   : https://bugmu.com/path
+Name      : trojan-grpc</code>
+<b>-----------------------------------------</b>
+<b>Link WS</b>
+<b>-----------------------------------------</b>
+<code>${trojanlink}</code>
+<b>-----------------------------------------</b>
+<b>Link gRPC</b>
+<b>-----------------------------------------</b>
+<code>${trojanlink1}</code>
+<b>-----------------------------------------</b>
+<b>Format OpenClash :</b> https://${domain}:81/trojan-${user}.txt
+<b>-----------------------------------------</b>
+EOF
+
+    # Kirim menggunakan form-data (lebih reliable)
+    response=$(curl -s -X POST \
+        -F "chat_id=$CHATID" \
+        -F "parse_mode=HTML" \
+        -F "disable_web_page_preview=true" \
+        -F "text=<$temp_file" \
+        "https://api.telegram.org/bot$KEY/sendMessage")
+    
+    # Hapus file temporary
+    rm -f "$temp_file"
+    
+    # Cek response
+    if echo "$response" | grep -q '"ok":true'; then
+        echo -e "${GreenBe}✓ Notifikasi berhasil dikirim!${Xark}"
+        return 0
+    else
+        echo -e "${Red}✗ Gagal mengirim notifikasi${Xark}"
+        echo -e "Error: $response"
+        return 1
+    fi
+}
+
+# Detail akun
+Details_Account() {
+    baris_panjang
+    echo -e "\033[37m TROJAN XRAY \033[0m"
+    baris_panjang
+    echo -e "\033[37m Remarks      : ${user} \033[0m" 
+    echo -e "\033[37m Host/IP      : ${domain} \033[0m"
+    echo -e "\033[37m User Quota   : ${Quota} GB \033[0m"
+    echo -e "\033[37m User Ip      : ${iplimit} IP \033[0m"
+    echo -e "\033[37m Port NTLS    : 443-900 \033[0m" 
+    echo -e "\033[37m port WS      : 80,8880,8080 \033[0m"
+    echo -e "\033[37m Key          : ${uuid} \033[0m"
+    echo -e "\033[37m ISP          : $ISP \033[0m"
+    echo -e "\033[37m Path         : /trojan-ws \033[0m" 
+    echo -e "\033[37m ServiceName  : trojan-grpc \033[0m"
+    baris_panjang
+}
+
+# Link JSON
+Link_Json() {
+    echo -e "\033[37m Link WS     : ${trojanlink} \033[0m" 
+    baris_panjang
+    echo -e "\033[37m Link TLS    : ${trojanlink2} \033[0m" 
+    baris_panjang 
+    echo -e "\033[37m Link GRPC   : ${trojanlink1} \033[0m" 
+    baris_panjang
+    echo -e "\033[37m OpenClash   : https://${domain}:81/trojan-${user}.txt \033[0m" 
+}
+
+# Detail expiry dengan data asli
+Details_Expiry() {
+    baris_panjang
+    echo -e "\033[33m Dibuat      : $tnggl \033[0m "
+    echo -e "\033[33m Expiry      : $expe \033[0m "
+    echo -e "\033[33m Masa Aktif  : $masaaktif Hari \033[0m "
+    echo -e "\033[33m Sisa Hari   : $sisa_hari Hari \033[0m "
+    baris_panjang
+}
+
+# Main program
+main() {
+    get_bot_config
+    Peyx_Banner
+    echo "     "
+    Daftar_Member_Trojan
+    echo "     "
+    
+    Cek_Config_Trojan
+    if [ $? -eq 0 ]; then
+        clear_screen
+        send_telegram_notification
+        Details_Account
+        Link_Json
+        Details_Expiry
+        Sc_Credit
+    fi
+}
+
+# Jalankan program utama
+main

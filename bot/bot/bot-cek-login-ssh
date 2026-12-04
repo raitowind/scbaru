@@ -1,0 +1,70 @@
+#!/bin/bash
+# ================================================
+# Cek User Login: Dropbear, OpenSSH, OpenVPN
+# ================================================
+
+# Tentukan file log
+if [ -e "/var/log/auth.log" ]; then
+    LOG="/var/log/auth.log"
+elif [ -e "/var/log/secure" ]; then
+    LOG="/var/log/secure"
+fi
+
+# === DROPBEAR LOGIN ===
+echo "**🐾 DROPBEAR USER LOGIN 🐾**"
+echo "--------------------------------"
+echo "🔑 ID | 👤 Username | 🌍 IP Address"
+
+data=($(ps aux | grep -i dropbear | awk '{print $2}'))
+cat $LOG | grep -i dropbear | grep -i "Password auth succeeded" >/tmp/login-db.txt
+for PID in "${data[@]}"; do
+    grep "dropbear\[$PID\]" /tmp/login-db.txt >/tmp/login-db-pid.txt
+    NUM=$(wc -l < /tmp/login-db-pid.txt)
+    USER=$(awk '{print $10}' /tmp/login-db-pid.txt)
+    IP=$(awk '{print $12}' /tmp/login-db-pid.txt)
+    if [ $NUM -eq 1 ]; then
+        echo "$PID | $USER | $IP"
+    fi
+done
+echo ""
+
+# === OPENSSH LOGIN ===
+echo "**🕊️ OPENSSH USER LOGIN 🕊️**"
+echo "--------------------------------"
+echo "🔑 ID | 👤 Username | 🌍 IP Address"
+
+cat $LOG | grep -i sshd | grep -i "Accepted password for" >/tmp/login-db.txt
+data=($(ps aux | grep "\[priv\]" | sort -k 72 | awk '{print $2}'))
+
+for PID in "${data[@]}"; do
+    grep "sshd\[$PID\]" /tmp/login-db.txt >/tmp/login-db-pid.txt
+    NUM=$(wc -l < /tmp/login-db-pid.txt)
+    USER=$(awk '{print $9}' /tmp/login-db-pid.txt)
+    IP=$(awk '{print $11}' /tmp/login-db-pid.txt)
+    if [ $NUM -eq 1 ]; then
+        echo "$PID | $USER | $IP"
+    fi
+done
+echo ""
+
+# === OPENVPN TCP LOGIN ===
+if [ -f "/etc/openvpn/server/openvpn-tcp.log" ]; then
+    echo "**🕊️ OPENVPN TCP USER LOGIN 🕊️**"
+    echo "--------------------------------"
+    echo "👤 Username | 🌍 IP Address | ⏳ Connected"
+
+    grep -w "^CLIENT_LIST" /etc/openvpn/server/openvpn-tcp.log | cut -d ',' -f 2,3,8 | sed -e 's/,/      /g' >/tmp/vpn-login-tcp.txt
+    cat /tmp/vpn-login-tcp.txt
+    echo ""
+fi
+
+# === OPENVPN UDP LOGIN ===
+if [ -f "/etc/openvpn/server/openvpn-udp.log" ]; then
+    echo "**🕊️ OPENVPN UDP USER LOGIN 🕊️**"
+    echo "--------------------------------"
+    echo "👤 Username | 🌍 IP Address | ⏳ Connected"
+
+    grep -w "^CLIENT_LIST" /etc/openvpn/server/openvpn-udp.log | cut -d ',' -f 2,3,8 | sed -e 's/,/      /g' >/tmp/vpn-login-udp.txt
+    cat /tmp/vpn-login-udp.txt
+    echo ""
+fi

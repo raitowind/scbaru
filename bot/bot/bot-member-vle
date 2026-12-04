@@ -1,0 +1,89 @@
+#!/bin/bash
+
+# Warna
+yellow="\033[0;33m"
+ungu="\033[0;35m"
+Red="\033[91;1m"
+Xark="\033[0m"
+BlueCyan="\033[5;36m"
+WhiteBe="\033[5;37m"
+GreenBe="\033[5;32m"
+YellowBe="\033[5;33m"
+BlueBe="\033[5;34m"
+
+# Nama server / owner
+nama=$(cat /etc/xray/username 2>/dev/null || echo "Unknown")
+
+# Garis pemisah
+function baris_panjang() {
+  echo -e "—————————————————————————————————"
+}
+
+# Banner
+function Peyx_Banner() {
+  baris_panjang
+  echo -e "           $nama"
+  baris_panjang
+}
+
+# Credit
+function Sc_Credit(){
+  baris_panjang
+}
+
+# Daftar member VMess
+function Daftar_Member_Vless() {
+  grep -E "^#& " "/etc/xray/config.json" | cut -d ' ' -f 2-3 | column -t | sort | uniq || echo "Belum ada akun VLess"
+}
+
+# Raw daftar member (bersih untuk bot)
+function Raw_Vless() {
+  grep -E "^#& " "/etc/xray/config.json" | cut -d ' ' -f 2-3 | sort | uniq || echo "Belum ada akun VLess"
+}
+
+# Animasi loading (opsional)
+frames=("██10%" "█████35%" "█████████65%" "█████████████80%" "█████████████████████90%" "█████████████████████████100%")
+num_frames=${#frames[@]}
+duration=3
+function Loading_Animasi() {
+  for ((i = 0; i < duration; i++)); do
+    index=$((i % num_frames))
+    echo -e "${frames[$index]}"
+    sleep 0.5
+  done
+}
+
+function Loading_Succes() {
+  echo "Succes"
+  sleep 1
+}
+
+# Handler argumen
+case "$1" in
+  "vmess")
+    Peyx_Banner
+    echo " Daftar Account VLESS"
+    baris_panjang
+    Daftar_Member_Vless
+    Sc_Credit
+    ;;
+  "raw")
+    Raw_Vless
+    ;;
+  "vmess-with-animation")
+    Peyx_Banner
+    Loading_Animasi
+    Loading_Succes
+    Daftar_Member_Vless
+    ;;
+  "test")
+    echo "Script is working properly"
+    ;;
+  *)
+    Peyx_Banner
+    echo " Daftar Account VLESS"
+    baris_panjang
+    Daftar_Member_Vless
+    Sc_Credit
+    ;;
+esac

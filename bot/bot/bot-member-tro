@@ -1,0 +1,84 @@
+#!/bin/bash
+
+# Warna (optional, tapi bot lebih bagus tanpa warna)
+yellow="\033[0;33m"
+ungu="\033[0;35m"
+Red="\033[91;1m"
+Xark="\033[0m"
+BlueCyan="\033[5;36m"
+Cyan="\033[96;1m"
+Purple="\033[95;1m"
+Green="\033[92;1m"
+
+# Nama owner/server
+nama=$(cat /etc/xray/username 2>/dev/null || echo "Unknown")
+
+# Fungsi garis pemisah
+function baris_panjang() {
+  echo -e "—————————————————————————————————"
+}
+
+# Fungsi banner
+function Peyx_Banner() {
+  baris_panjang
+  echo -e "           $nama"
+  baris_panjang
+}
+
+# Fungsi credit
+function Sc_Credit() {
+  baris_panjang
+}
+
+# Fungsi utama show users
+function show_users() {
+  Peyx_Banner
+  baris_panjang
+  grep -E "^#! " "/etc/xray/config.json" | cut -d ' ' -f 2-3 | column -t | sort | uniq || echo "Belum ada user"
+  echo ""
+  Sc_Credit
+}
+
+# Fungsi raw users (untuk bot supaya bersih)
+function raw_users() {
+  grep -E "^#! " "/etc/xray/config.json" | cut -d ' ' -f 2-3 | sort | uniq || echo "Belum ada user"
+}
+
+# Animasi (opsional, sebaiknya jangan dipakai di bot)
+frames=("██10%" "█████35%" "█████████65%" "█████████████80%" "█████████████████████90%" "█████████████████████████100%")
+num_frames=${#frames[@]}
+duration=6
+function Loading_Animasi() {
+  for ((i = 0; i < duration; i++)); do
+    index=$((i % num_frames))
+    echo -e "${frames[$index]}"
+    sleep 0.5
+  done
+}
+
+function Loading_Succes() {
+  echo "Succes"
+  sleep 1
+}
+
+# Handler argumen
+case "$1" in
+  "users")
+    show_users
+    ;;
+  "raw")
+    raw_users
+    ;;
+  "users-with-animation")
+    Peyx_Banner
+    Loading_Animasi
+    Loading_Succes
+    show_users
+    ;;
+  "test")
+    echo "Script is working properly"
+    ;;
+  *)
+    show_users
+    ;;
+esac

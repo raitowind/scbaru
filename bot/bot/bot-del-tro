@@ -1,0 +1,220 @@
+#!/bin/bash
+
+dateFromServer=$(curl -v --insecure --silent https://google.com/2>&1 | grep Date | sed -e 's/< Date: //')
+biji=$(date +"%Y-%m-%d" -d "$dateFromServer")
+
+# Color Definitions
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
+CYAN='\033[0;36m'
+WHITE='\033[1;37m'
+NC='\033[0m'
+BOLD='\033[1m'
+
+# Bot configuration
+KEY=$(grep -E "^#bot# " "/etc/bot/.bot.db" 2>/dev/null | head -n1 | cut -d ' ' -f 2 || echo "")
+CHATIDS=$(grep -E "^#bot# " "/etc/bot/.bot.db" 2>/dev/null | cut -d ' ' -f 3 || echo "")
+TIME="10"
+URL="https://api.telegram.org/bot$KEY/sendMessage"
+
+# Transaction bot
+CHATID2=$(grep -E "^#bottrx# " "/etc/bottrx/.bottrx.db" 2>/dev/null | cut -d ' ' -f 3 || echo "")
+KEY2=$(grep -E "^#bottrx# " "/etc/bottrx/.bottrx.db" 2>/dev/null | cut -d ' ' -f 2 || echo "")
+URL2="https://api.telegram.org/bot$KEY2/sendMessage"
+
+# Function to display header
+display_header() {
+    clear
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${YELLOW}        ╔═══════════════════════════╗${BLUE}            │${NC}"
+    echo -e "${BLUE}│${YELLOW}        ║      🗑️ DELETE TROJAN      ║${BLUE}            │${NC}"
+    echo -e "${BLUE}│${YELLOW}        ╚═══════════════════════════╝${BLUE}            │${NC}"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+}
+
+# Function to display credit
+display_credit() {
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${PURPLE}           Terimakasih Telah Menggunakan${BLUE}         │${NC}"
+    echo -e "${BLUE}│${PURPLE}                  Script Credit${BLUE}                  │${NC}"
+    nama=$(cat /etc/xray/username 2>/dev/null || echo "Unknown")
+    printf "${BLUE}│${PURPLE}                  %-30s ${BLUE}│${NC}\n" "$nama"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    systemctl restart xray >/dev/null 2>&1
+    service cron restart >/dev/null 2>&1
+    exit 1
+}
+
+# Function to get unique users
+get_unique_users() {
+    grep -E "^#! " "/etc/xray/config.json" | cut -d ' ' -f 2-3 | sort | uniq
+}
+
+# Function to count unique users
+count_unique_users() {
+    get_unique_users | wc -l
+}
+
+# Function to check if user exists
+user_exists() {
+    local user="$1"
+    grep -qE "^#! $user " "/etc/xray/config.json"
+}
+
+# Function to get user expiration
+get_user_expiration() {
+    local user="$1"
+    grep -E "^#! $user " "/etc/xray/config.json" | cut -d ' ' -f 3 | sort -u | head -1
+}
+
+# Function to get user quota and IP limit
+get_user_info() {
+    local user="$1"
+    QUOTA=$(cat /etc/trojan/.trojan.db 2>/dev/null | grep "^###" | grep -w "$user" | awk '{print $4}')
+    IPLIMIT=$(cat /etc/trojan/.trojan.db 2>/dev/null | grep "^###" | grep -w "$user" | awk '{print $5}')
+    if [[ -z "$QUOTA" ]]; then
+        QUOTA="0"
+    fi
+    if [[ -z "$IPLIMIT" ]]; then
+        IPLIMIT="0"
+    fi
+}
+
+# Main function
+main() {
+    display_header
+
+    NUMBER_OF_CLIENTS=$(count_unique_users)
+    if [[ ${NUMBER_OF_CLIENTS} == '0' ]]; then
+        echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+        echo -e "${BLUE}│${RED}           ❌ AKUN TIDAK DITEMUKAN${BLUE}               │${NC}"
+        echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+        echo -e "${BLUE}│${WHITE}     Tidak ada akun Trojan yang aktif!${BLUE}     │${NC}"
+        echo -e "${BLUE}│${WHITE}        Silakan buat akun terlebih dahulu${BLUE}  │${NC}"
+        echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+        read -p "$(echo -e "${CYAN}📝 Press Enter to continue...${NC}")"
+        return
+    fi
+
+    echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+    echo -e "${BLUE}│${WHITE}             📊 TROJAN ACCOUNT LIST${BLUE}              │${NC}"
+    echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+    echo -e "${BLUE}│${WHITE}  USERNAME         EXP DATE         STATUS${BLUE}       │${NC}"
+    echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+
+    # Display unique user accounts
+    while read -r line; do
+        user=$(echo "$line" | cut -d ' ' -f1)
+        exp=$(echo "$line" | cut -d ' ' -f2)
+        if [[ -n "$user" && -n "$exp" ]]; then
+            printf "${BLUE}│${WHITE}  %-15s %-15s ${GREEN}%-10s${WHITE}   ${BLUE}  │${NC}\n" "$user" "$exp" "ACTIVE"
+        fi
+    done < <(get_unique_users)
+
+    echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+    printf "${BLUE}│${WHITE} %-16s: ${GREEN}%-26s${BLUE}    │${NC}\n" "Total Accounts" "$NUMBER_OF_CLIENTS users"
+    echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+    echo
+
+    read -p "$(echo -e "${CYAN}📝 Ketik Username yang akan dihapus: ${NC}")" user
+
+    if [ -z "$user" ]; then
+        echo -e "${RED}❌ Username tidak boleh kosong!${NC}"
+        read -p "$(echo -e "${CYAN}📝 Press Enter to continue...${NC}")"
+        return
+    fi
+
+    # Check if user exists
+    if user_exists "$user"; then
+        echo -e "\n${YELLOW}⏳ Menghapus user $user...${NC}"
+
+        exp=$(get_user_expiration "$user")
+        uuid=$(grep -wE "$user" "/etc/xray/config.json" | cut -d '"' -f 4 | head -1)
+        
+        # Get user info before deletion
+        get_user_info "$user"
+
+        # Remove all entries for this user from config
+        sed -i "/^#! $user /d" /etc/xray/config.json
+        
+        # Remove user from trojan database
+        sed -i "/^### $user /d" /etc/trojan/.trojan.db
+        
+        # Add to userall database (only once)
+        if ! grep -q " $user " "/etc/xray/.userall.db" 2>/dev/null; then
+            echo "#! $user $uuid $exp" >>/etc/xray/.userall.db
+        fi
+
+        # Remove user files
+        rm -rf "/etc/trojan/$user"
+        rm -rf "/etc/kyt/limit/trojan/ip/${user}" 2>/dev/null
+        rm -rf "/var/www/html/trojan-$user.txt" 2>/dev/null
+
+        # Restart service
+        systemctl restart xray >/dev/null 2>&1
+
+        # Send notification to Telegram
+        TEXT="
+<code>------------------------------</code>
+<b>🗑️ DELETE TROJAN ACCOUNT</b>
+<code>------------------------------</code>
+<code>Username    : $user</code>
+<code>Limit IP    : $IPLIMIT Device</code>
+<code>Expired     : $exp</code>
+<code>Status      : DELETED</code>
+<code>Time        : $(date '+%d %b %Y %H:%M:%S')</code>
+<code>------------------------------</code>"
+
+        # Send to all chat IDs
+        for CHATID in $CHATIDS; do
+            curl -s --max-time "$TIME" \
+                -d "chat_id=$CHATID&disable_web_page_preview=1&text=$TEXT&parse_mode=html" \
+                "$URL" >/dev/null
+        done
+
+        # Transaction notification
+        TEXT2="
+<b>-----------------------------------------</b>
+   <b>🗑️ DELETE TROJAN ACCOUNT</b>
+<b>-----------------------------------------</b>
+<b>Status : BERHASIL DIHAPUS ✅</b>
+<b>User : ${user}</b>
+<b>Limit IP : ${IPLIMIT} Device</b>
+<b>Expired : ${exp}</b>
+<b>Waktu : $(date '+%d %b %Y %H:%M:%S')</b>
+<b>-----------------------------------------</b>
+<i>Automatic Notification From Server...</i>"
+        
+        curl -s --max-time $TIME -X POST "$URL2" \
+             -d "chat_id=$CHATID2" \
+             -d "disable_web_page_preview=1" \
+             -d "parse_mode=html" \
+             --data-urlencode "text=$TEXT2" >/dev/null
+
+        # Display success message
+        echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+        echo -e "${BLUE}│${GREEN}           ✅ BERHASIL DIHAPUS${BLUE}                   │${NC}"
+        echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+        printf "${BLUE}│${WHITE} %-12s: %-30s ${BLUE}   │${NC}\n" "Client Name" "$user"
+        printf "${BLUE}│${WHITE} %-12s: %-30s ${BLUE}   │${NC}\n" "Expired On" "$exp"
+        echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+        echo -e "${GREEN}📢 Notifikasi telah dikirim ke Telegram${NC}"
+
+        display_credit
+    else
+        echo -e "${BLUE}┌─────────────────────────────────────────────────┐${NC}"
+        echo -e "${BLUE}│${RED}           ❌ USER TIDAK DITEMUKAN${BLUE}               │${NC}"
+        echo -e "${BLUE}├─────────────────────────────────────────────────┤${NC}"
+        echo -e "${BLUE}│${WHITE}             User $user tidak ditemukan!${BLUE}            │${NC}"
+        echo -e "${BLUE}│${WHITE}           Pastikan username sudah benar${BLUE}         │${NC}"
+        echo -e "${BLUE}└─────────────────────────────────────────────────┘${NC}"
+        read -p "$(echo -e "${CYAN}📝 Press Enter to continue...${NC}")"
+    fi
+}
+
+# Run main function
+main
