@@ -5,7 +5,7 @@ sudo sysctl -w net.ipv6.conf.all.disable_ipv6=1 >/dev/null 2>&1
 sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1 >/dev/null 2>&1
 sudo sysctl -w net.ipv6.conf.lo.disable_ipv6=1 >/dev/null 2>&1
 
-REPO="https://raw.githubusercontent.com/raitowind/scbaru/main//"
+REPO="https://raw.githubusercontent.com/raitowind/scbaru/main/"
 IZIN_IP="https://raw.githubusercontent.com/raitowind/scbaru/main/"
 
 # ==================== WARNA ====================
@@ -204,6 +204,8 @@ mkdir -p /etc/xray
 # sumber utama: repo kamu (via BOT); fallback: repo penjual (kalau pernah ter-register)
 sync_izin "https://raw.githubusercontent.com/raitowind/scbaru/main/ipx" \
   || sync_izin "https://raw.githubusercontent.com/raitowind/scbaru/main/ip" \
+  || sync_izin "https://raw.githubusercontent.com/PeyxDev/izinsc/main/ipx" \
+  || sync_izin "https://raw.githubusercontent.com/PeyxDev/izinsc/main/ip" \
   || sync_izin "https://raw.githubusercontent.com/myridwan/izinvps2/main/ipx" \
   || sync_izin "https://raw.githubusercontent.com/myridwan/izinvps2/main/ip" \
   || true
