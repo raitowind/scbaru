@@ -21,7 +21,7 @@ fi
 # Link Hosting Kalian
 sudo apt install python3
 
-wget -O /usr/local/bin/ws "https://raw.githubusercontent.com/raitowind/scbaru/main/sshws/ws"
+wget -O /usr/local/bin/ws "https://raw.githubusercontent.com/raitowind/scbaru/main//sshws/ws"
 chmod +x /usr/local/bin/ws
 
 # Installing Service
@@ -49,7 +49,7 @@ systemctl enable ws.service
 systemctl start ws.service
 systemctl restart ws.service
 
-wget -O /usr/local/bin/ws-ovpn "https://raw.githubusercontent.com/raitowind/scbaru/main/sshws/ws"
+wget -O /usr/local/bin/ws-ovpn "https://raw.githubusercontent.com/raitowind/scbaru/main//sshws/ws"
 chmod +x /usr/local/bin/ws-ovpn
 
 # Installing Service

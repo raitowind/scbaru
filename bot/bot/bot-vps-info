@@ -10,8 +10,8 @@ RED="🔴"
 
 # Sistem Info
 IPVPS=$(curl -s ipv4.icanhazip.com || echo "-")
-CLIENT=$(curl -sS https://raw.githubusercontent.com/peyxdev/izinsc/main/ipx | grep $IPVPS | awk '{print $2}' || echo "-")
-EXP=$(curl -sS https://raw.githubusercontent.com/peyxdev/izinsc/main/ipx | grep $IPVPS | awk '{print $3}' || echo "-")
+CLIENT=$(curl -sS https://raw.githubusercontent.com/raitowind/scbaru/main/ipx | grep $IPVPS | awk '{print $2}' || echo "-")
+EXP=$(curl -sS https://raw.githubusercontent.com/raitowind/scbaru/main/ipx | grep $IPVPS | awk '{print $3}' || echo "-")
 CITY=$(cat /etc/xray/city 2>/dev/null || echo "-")
 DOMAIN=$(cat /etc/xray/domain 2>/dev/null || echo "-")
 RAM=$(free -m | awk 'NR==2 {print $2}')

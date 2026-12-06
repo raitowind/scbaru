@@ -39,7 +39,7 @@ CHECK_ICON="✓"
 CROSS_ICON="✗"
 
 # ==================== DEFINISI VARIABEL ====================
-REPO="https://raw.githubusercontent.com/raitowind/scbaru/main/"
+REPO="https://raw.githubusercontent.com/raitowind/scbaru/main//"
 pwadm="@Peyx23"
 Username="peyx"
 Password="@Peyx23"
@@ -185,8 +185,8 @@ rm -f /root/*.sh* 2>/dev/null
 if [[ -n "$KEY" ]] && [[ -n "$CHATID" ]]; then
     domain=$(cat /etc/xray/domain 2>/dev/null)
     MYIP=$(curl -sS ipv4.icanhazip.com 2>/dev/null)
-    username=$(curl -sS https://raw.githubusercontent.com/peyxdev/izinsc/main/ipx 2>/dev/null | grep $MYIP | awk '{print $2}')
-    valid=$(curl -sS https://raw.githubusercontent.com/peyxdev/izinsc/main/ipx 2>/dev/null | grep $MYIP | awk '{print $3}')
+    username=$(curl -sS https://raw.githubusercontent.com/raitowind/scbaru/main/ipx 2>/dev/null | grep $MYIP | awk '{print $2}')
+    valid=$(curl -sS https://raw.githubusercontent.com/raitowind/scbaru/main/ipx 2>/dev/null | grep $MYIP | awk '{print $3}')
     
     today=$(date +"%Y-%m-%d")
     d1=$(date -d "$valid" +%s 2>/dev/null)

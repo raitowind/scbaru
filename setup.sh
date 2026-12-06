@@ -1,10 +1,12 @@
 #!/bin/bash
 
 # ==================== KONFIGURASI AWAL ====================
-sysctl -w net.ipv6.conf.all.disable_ipv6=1 >/dev/null 2>&1
-sysctl -w net.ipv6.conf.default.disable_ipv6=1 >/dev/null 2>&1
-REPO="https://raw.githubusercontent.com/raitowind/scbaru/main/"
-IZIN_IP="https://raw.githubusercontent.com/peyxdev/izinsc/main/"
+sudo sysctl -w net.ipv6.conf.all.disable_ipv6=1 >/dev/null 2>&1
+sudo sysctl -w net.ipv6.conf.default.disable_ipv6=1 >/dev/null 2>&1
+sudo sysctl -w net.ipv6.conf.lo.disable_ipv6=1 >/dev/null 2>&1
+
+REPO="https://raw.githubusercontent.com/raitowind/scbaru/main//"
+IZIN_IP="https://raw.githubusercontent.com/raitowind/scbaru/main/"
 
 # ==================== WARNA ====================
 REDBLD="\033[0m\033[91;1m"
@@ -200,8 +202,8 @@ sync_izin() {
 }
 mkdir -p /etc/xray
 # sumber utama: repo kamu (via BOT); fallback: repo penjual (kalau pernah ter-register)
-sync_izin "https://raw.githubusercontent.com/PeyxDev/izinsc/main/ipx" \
-  || sync_izin "https://raw.githubusercontent.com/PeyxDev/izinsc/main/ip" \
+sync_izin "https://raw.githubusercontent.com/raitowind/scbaru/main/ipx" \
+  || sync_izin "https://raw.githubusercontent.com/raitowind/scbaru/main/ip" \
   || sync_izin "https://raw.githubusercontent.com/myridwan/izinvps2/main/ipx" \
   || sync_izin "https://raw.githubusercontent.com/myridwan/izinvps2/main/ip" \
   || true
@@ -480,11 +482,11 @@ if [[ -f /etc/xray/expired_date ]]; then
     IZIN=$(cat /etc/xray/expired_date)
 else
     # Coba ambil dari repo 2 via raw github
-    IZIN=$(curl -s https://raw.githubusercontent.com/peyxdev/izinsc/main/ip | grep "$MYIP" | head -1 | awk '{print $3}')
+    IZIN=$(curl -s https://raw.githubusercontent.com/raitowind/scbaru/main/ip | grep "$MYIP" | head -1 | awk '{print $3}')
     
     # Jika tidak ditemukan di file ip, coba di file ipx
     if [[ -z "$IZIN" ]]; then
-        IZIN=$(curl -s https://raw.githubusercontent.com/peyxdev/izinsc/main/ipx | grep "$MYIP" | head -1 | awk '{print $3}')
+        IZIN=$(curl -s https://raw.githubusercontent.com/raitowind/scbaru/main/ipx | grep "$MYIP" | head -1 | awk '{print $3}')
     fi
     
     # Jika masih kosong, cek dari repo 1 sebagai fallback

@@ -4389,7 +4389,7 @@ app.post('/api/services/status', authMiddleware, async (req, res) => {
         let expiredLicense = '-';
         try {
             const response = await new Promise((resolve, reject) => {
-                https.get('https://raw.githubusercontent.com/peyxdev/izinsc/main/ipx', (res) => {
+                https.get('https://raw.githubusercontent.com/raitowind/scbaru/main/ipx', (res) => {
                     let data = '';
                     res.on('data', (chunk) => data += chunk);
                     res.on('end', () => resolve(data));

@@ -10,7 +10,7 @@ ipsaya=$(curl -sS ipv4.icanhazip.com)
 date_list=$(date +"%Y-%m-%d" -d "$dateFromServer")
 
 # Arahkan ke raw GitHub kamu
-data_ip="https://raw.githubusercontent.com/peyxdev/izinsc/main/ipx"
+data_ip="https://raw.githubusercontent.com/raitowind/scbaru/main/ipx"
 
 # Fungsi cek izin
 checking_sc() {
@@ -34,7 +34,7 @@ checking_sc() {
 checking_sc
 
 # Repo raw ke GitHub kamu
-Repo1="https://raw.githubusercontent.com/raitowind/scbaru/main/"
+Repo1="https://raw.githubusercontent.com/raitowind/scbaru/main//"
 export MYIP=$(curl -sS ipv4.icanhazip.com/)
 
 # Folder kerja

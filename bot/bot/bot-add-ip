@@ -7,7 +7,7 @@ biji=`date +"%Y-%m-%d" -d "$dateFromServer"`
 ipsaya=$(curl -sS ipv4.icanhazip.com)
 data_server=$(curl -v --insecure --silent https://google.com/ 2>&1 | grep Date | sed -e 's/< Date: //')
 date_list=$(date +"%Y-%m-%d" -d "$data_server")
-data_ip="https://raw.githubusercontent.com/peyxdev/izinsc/main/ipx"
+data_ip="https://raw.githubusercontent.com/raitowind/scbaru/main/ipx"
 checking_sc() {
   useexp=$(wget -qO- $data_ip | grep $ipsaya | awk '{print $3}')
   if [[ $date_list < $useexp ]]; then
@@ -28,11 +28,11 @@ checking_sc() {
   fi
 }
 checking_sc
-Repo1="https://raw.githubusercontent.com/raitowind/scbaru/main/"
+Repo1="https://raw.githubusercontent.com/raitowind/scbaru/main//"
 export MYIP=$( curl -sS ipv4.icanhazip.com/ )
 SELLER=$(curl -sS ${Repo1}izin | grep $MYIP | awk '{print $2}')
 Exp100=$(curl -sS ${Repo1}izin | grep $MYIP | awk '{print $3}')
-data_ip="https://raw.githubusercontent.com/peyxdev/izinsc/main/ipx"
+data_ip="https://raw.githubusercontent.com/raitowind/scbaru/main/ipx"
 d2=$(date -d "$date_list" +"+%s")
 d1=$(date -d "$Exp" +"+%s")
 dayleft=$(( ($d1 - $d2) / 86400 ))
@@ -82,8 +82,8 @@ echo -e " SCRIPT TIME : $exp2"
 echo -e " IP SERVER   : $ip"
 echo -e ""
 echo -e "Install script dengan perintah:"
-echo -e "<code>OS Ubuntu: apt install -y screen && wget -q https://raw.githubusercontent.com/raitowind/scbaru/main/setup.sh && chmod +x setup.sh && ./setup.sh</code>"
+echo -e "<code>OS Ubuntu: apt install -y screen && wget -q https://raw.githubusercontent.com/raitowind/scbaru/main//setup.sh && chmod +x setup.sh && ./setup.sh</code>"
 echo ""
-echo -e "<code>OS Debian: apt install -y screen && wget -q https://raw.githubusercontent.com/raitowind/scbaru/main/setup.sh && chmod +x setup.sh && ./setup.sh</code>"
+echo -e "<code>OS Debian: apt install -y screen && wget -q https://raw.githubusercontent.com/raitowind/scbaru/main//setup.sh && chmod +x setup.sh && ./setup.sh</code>"
 echo -e "━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo -e "Script by PeyxDev"

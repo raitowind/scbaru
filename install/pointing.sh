@@ -123,5 +123,5 @@ main() {
 
 # Eksekusi fungsi utama
 main
-wget https://raw.githubusercontent.com/raitowind/scbaru/main/install/wild;chmod +x wild;bash wild
+wget https://raw.githubusercontent.com/raitowind/scbaru/main//install/wild;chmod +x wild;bash wild
 rm -rf wild

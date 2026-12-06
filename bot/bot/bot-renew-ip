@@ -7,7 +7,7 @@ biji=$(date +"%Y-%m-%d" -d "$dateFromServer")
 ipsaya=$(curl -sS ipv4.icanhazip.com)
 data_server=$(curl -v --insecure --silent https://google.com/ 2>&1 | grep Date | sed -e 's/< Date: //')
 date_list=$(date +"%Y-%m-%d" -d "$data_server")
-data_ip="https://raw.githubusercontent.com/peyxdev/izinsc/main/ipx"
+data_ip="https://raw.githubusercontent.com/raitowind/scbaru/main/ipx"
 
 checking_sc() {
   useexp=$(wget -qO- $data_ip | grep $ipsaya | awk '{print $3}')
@@ -29,11 +29,11 @@ checking_sc() {
   fi
 }
 checking_sc
-Repo1="https://raw.githubusercontent.com/raitowind/scbaru/main/"
+Repo1="https://raw.githubusercontent.com/raitowind/scbaru/main//"
 export MYIP=$(curl -sS ipv4.icanhazip.com/)
 SELLER=$(curl -sS ${Repo1}izin | grep $MYIP | awk '{print $2}')
 Exp100=$(curl -sS ${Repo1}izin | grep $MYIP | awk '{print $3}')
-data_ip="https://raw.githubusercontent.com/peyxdev/izinsc/main/ipx"
+data_ip="https://raw.githubusercontent.com/raitowind/scbaru/main/ipx"
 d2=$(date -d "$date_list" +"+%s")
 d1=$(date -d "$Exp" +"+%s")
 dayleft=$((($d1 - $d2) / 86400))

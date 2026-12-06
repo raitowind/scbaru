@@ -5,7 +5,7 @@ echo "✨ FILE ENC BY PeyxDev"
 # By PX VPN 
 # ==================================================
 # Link Hosting Kalian
-REPO="https://raw.githubusercontent.com/raitowind/scbaru/main/"
+REPO="https://raw.githubusercontent.com/raitowind/scbaru/main//"
 
 # initialisasi var
 export DEBIAN_FRONTEND=noninteractive

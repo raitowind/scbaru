@@ -6,13 +6,13 @@
 ---
 
 ### INSTALL SCRIPT UBUNTU
-<pre><code>apt update && apt install -y screen && apt install -y dos2unix && wget -q https://raw.githubusercontent.com/raitowind/scbaru/main/setup.sh && chmod +x setup.sh && dos2unix setup.sh && ./setup.sh
+<pre><code>apt update && apt install -y screen && apt install -y dos2unix && wget -q https://raw.githubusercontent.com/raitowind/scbaru/main//setup.sh && chmod +x setup.sh && dos2unix setup.sh && ./setup.sh
 </code></pre>
 
 ---
 
 ### INSTALL SCRIPT DEBIAN
-<pre><code>apt update && apt install -y screen bsdextrautils util-linux coreutils wget curl dos2unix && wget -q https://raw.githubusercontent.com/raitowind/scbaru/main/setup.sh && chmod +x setup.sh && ./setup.sh
+<pre><code>apt update && apt install -y screen bsdextrautils util-linux coreutils wget curl dos2unix && wget -q https://raw.githubusercontent.com/raitowind/scbaru/main//setup.sh && chmod +x setup.sh && ./setup.sh
 </code></pre>
 
 ### TESTED ON OS 
