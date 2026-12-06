@@ -14,7 +14,7 @@ LIGHT='\033[0;37m'
 
 export DEBIAN_FRONTEND=noninteractive
 
-REPO="https://raw.githubusercontent.com/raitowind/scbaru/main//"
+REPO="https://raw.githubusercontent.com/raitowind/scbaru/main/"
 echo -e ""
 date
 echo ""
@@ -64,7 +64,13 @@ chown www-data:www-data /var/log/xray/*.log
 chmod 644 /var/log/xray/*.log
 
 latest_version="v24.11.30"
-bash -c "$(curl -L https://github.com/XTLS/Xray-install/raw/main/install-release.sh)" @ install -u www-data --version $latest_version
+# Xray-install terbaru tidak mengenal opsi -u; installer memakai user 'xray' sendiri.
+bash -c "$(curl -fsSL https://github.com/XTLS/Xray-install/raw/main/install-release.sh)" @ install --version "$latest_version"
+
+# Kembalikan hak akses log/run ke www-data sesuai service buatan kita
+chown -R www-data:www-data /run/xray /var/log/xray
+chmod 755 /run/xray /var/log/xray
+chmod 644 /var/log/xray/*.log
 
 # ✅ Verifikasi binary benar-benar ada
 if [ ! -x /usr/local/bin/xray ]; then
