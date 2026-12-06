@@ -14,7 +14,7 @@ LIGHT='\033[0;37m'
 
 export DEBIAN_FRONTEND=noninteractive
 
-REPO="https://raw.githubusercontent.com/peyxdev/esce/main/"
+REPO="https://raw.githubusercontent.com/raitowind/scbaru/main/"
 echo -e ""
 date
 echo ""
