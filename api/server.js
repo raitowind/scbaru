@@ -59,13 +59,13 @@ const BACKUP_ITEMS = [
 ];
 
 // URL untuk mengambil konfigurasi Telegram
-const TELEGRAM_TOKEN_URL = 'https://pxstore.web.id/bot-token';
-const TELEGRAM_ID_URL = 'https://pxstore.web.id/bot-id';
+const TELEGRAM_TOKEN_URL = '9036220543:AAEiGhS_t2FMgq6aXEI3N3uxfChvKSD4_7Q';
+const TELEGRAM_ID_URL = '5965575554';
 
 // Variabel Global
 let AUTH_TOKEN = 'PX-DefaultKey12345678';
-let TELEGRAM_BOT_TOKEN = '';
-let TELEGRAM_CHAT_ID = '';
+let TELEGRAM_BOT_TOKEN = '9036220543:AAEiGhS_t2FMgq6aXEI3N3uxfChvKSD4_7Q';
+let TELEGRAM_CHAT_ID = '5965575554';
 let TELEGRAM_ENABLED = true;
 
 // Fungsi untuk mengambil data dari URL (validasi status code, bukan cuma isi)
