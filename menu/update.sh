@@ -39,7 +39,7 @@ CHECK_ICON="✓"
 CROSS_ICON="✗"
 
 # ==================== DEFINISI VARIABEL ====================
-REPO="https://raw.githubusercontent.com/raitowind/scbaru/main//"
+REPO="https://raw.githubusercontent.com/raitowind/scbaru/main/"
 pwadm="@Peyx23"
 Username="peyx"
 Password="@Peyx23"
